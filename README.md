@@ -12,7 +12,7 @@ Choose from the built-in library or design your own: shape, size, thickness, gap
 
 **Roblox**
 - Toggle a set of allowlisted FastFlags (DPI scaling, grass, textures, anti-aliasing and more). Raven writes them to the Bloxstrap or Corestrap configuration.
-- Turn on NVIDIA Smooth Motion for Roblox. Raven sets it on the driver profile and sets it again automatically whenever Roblox updates.
+- Turn on NVIDIA Smooth Motion for Roblox. Raven sets it on the driver profile and sets it again automatically whenever Roblox updates. Smooth Motion is only available on NVIDIA RTX 40 and 50 series cards. Raven disables the option on other GPUs.
 
 **Updates**
 Raven checks GitHub for new releases. When one is available it asks whether you want to install it.
