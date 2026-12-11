@@ -1,0 +1,45 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type Xh = {
+  on: boolean; color: string; opacity: number; smooth: boolean;
+  lines: boolean; length: number; thickness: number; gap: number; rotation: number;
+  top: boolean; bottom: boolean; left: boolean; right: boolean;
+  dot: boolean; dotSize: number; dotSquare: boolean;
+  circle: boolean; radius: number; circleThickness: number;
+  outline: boolean; outlineWidth: number; outlineColor: string; outlineOpacity: number;
+  pos: "center" | "custom"; offX: number; offY: number; x: number; y: number;
+};
+
+export type State = {
+  active: boolean; ok: boolean; status: string; vals: number[]; selected: number; modified: boolean;
+  curve: number[][]; presets: { cat: string; name: string }[];
+  xh: Xh; xhPreview: string; xhSaved: { name: string; cfg: Xh }[];
+  gammaUnlocked: boolean; hotkeyFails: string[];
+  flags: { id: string; name: string; desc: string; on: boolean }[];
+  smooth: { capable: boolean; on: boolean; note: string; error: boolean; exe: string };
+  screen: { w: number; h: number };
+};
+
+export type Msg = { cmd: string; [k: string]: unknown };
+
+let listener: (s: State) => void = () => {};
+export const onState = (f: (s: State) => void) => (listener = f);
+
+// One request in flight per control; while it runs, only the latest value is kept.
+const busy = new Set<string>();
+const pending = new Map<string, Msg>();
+
+export async function send(msg: Msg) {
+  const key = `${msg.cmd}:${msg.i ?? msg.k ?? ""}`;
+  if (busy.has(key)) { pending.set(key, msg); return; }
+  busy.add(key);
+  try {
+    listener(await invoke<State>("api", { msg }));
+  } finally {
+    busy.delete(key);
+    const next = pending.get(key);
+    if (next) { pending.delete(key); send(next); }
+  }
+}
+
+export const thumbs = (items: Partial<Xh>[]) => invoke<string[]>("thumbs", { items });

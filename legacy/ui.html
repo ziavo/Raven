@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Raven</title>
+<style>
+:root{--bg:#141419;--panel:#191920;--card:#1e1e26;--card2:#26262f;--line:#2a2a34;--text:#ecebf5;--dim:#7d7b8f;--acc:#7765ff;--acc2:#a093ff;--warn:#f0a03c;--r:16px}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:14px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:72px 1fr;overflow:hidden;user-select:none;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+input{font:inherit;color:inherit}
+::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#2c2c37;border-radius:10px;border:3px solid var(--bg)}::-webkit-scrollbar-track{background:transparent}
+.hide{display:none!important}
+
+/* header */
+header{display:flex;align-items:center;gap:12px;padding:0;background:linear-gradient(90deg,var(--panel) 232px,var(--bg) 232px)}
+.logo{display:flex;align-items:center;gap:12px;width:232px;padding-left:24px;flex:none}
+.logo span{font:900 21px "Segoe UI Black","Segoe UI",sans-serif;letter-spacing:.06em;transform:scaleX(1.18);transform-origin:left;font-style:italic}
+.logo svg{filter:drop-shadow(0 0 10px #7765ff88)}
+.search{display:flex;align-items:center;gap:10px;width:300px;height:42px;padding:0 14px;margin-left:16px;border-radius:12px;background:var(--panel);color:var(--dim);transition:box-shadow .2s}
+.search:focus-within{box-shadow:0 0 0 1px #7765ff88}
+.search input{flex:1;min-width:0;background:none;border:0;outline:none;font-size:13.5px}
+.search input::placeholder{color:var(--dim)}
+.crumb{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--text);white-space:nowrap;margin-left:8px}
+.crumb .from{color:var(--dim)}
+.crumb svg{color:var(--dim)}
+.spacer{flex:1}
+.pill{display:flex;align-items:center;gap:10px;padding:9px 16px;border-radius:12px;background:var(--panel);font-size:12.5px;color:var(--dim);transition:.25s;white-space:nowrap}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:#4a4858;transition:.25s}
+.pill.on{color:var(--acc2)}
+.pill.on .dot{background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.pill.warn{color:var(--warn)}
+.pill.warn .dot{background:var(--warn)}
+button.pill:hover{background:var(--card)}
+.power{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--panel);color:var(--dim);transition:.2s}
+.power:hover{background:var(--card);color:var(--text)}
+.power.on{background:var(--acc);color:#fff;box-shadow:0 6px 22px #7765ff66}
+.wc{display:flex;align-self:stretch;margin-left:4px}
+.wc button{width:50px;display:grid;place-items:center;color:var(--dim);transition:background .15s,color .15s}
+.wc button:hover{background:var(--card);color:var(--text)}
+.wc .close:hover{background:#e0433a;color:#fff}
+
+/* layout */
+main{display:grid;grid-template-columns:232px 1fr;min-height:0}
+nav{background:var(--panel);display:flex;flex-direction:column;padding:6px 14px 14px}
+nav .grp{font-size:11px;letter-spacing:.14em;color:#55536a;text-transform:uppercase;padding:16px 14px 8px;font-weight:600}
+nav .item{position:relative;display:flex;align-items:center;gap:13px;padding:11px 14px;border-radius:12px;color:#9997ab;cursor:pointer;margin-bottom:2px;transition:background .15s,color .15s,opacity .15s}
+nav .item:hover{color:var(--text)}
+nav .item.on{background:var(--card2);color:var(--text);font-weight:600}
+nav .item.on::before{content:'';position:absolute;left:-14px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--acc);box-shadow:0 0 12px var(--acc)}
+nav .item.on svg{color:var(--acc2)}
+nav .item.dim{opacity:.3}
+nav .bottom{margin-top:auto;display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:var(--card)}
+nav .bottom .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--acc);flex:none}
+nav .bottom .who{flex:1;min-width:0;font-size:13px;font-weight:600;line-height:1.35}
+nav .bottom .who small{display:block;font-weight:400;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav .bottom .who small button{padding:0;color:var(--acc2);font-size:11.5px}
+nav .bottom .who small button:hover{text-decoration:underline}
+nav .bottom #quit{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:var(--dim)}
+nav .bottom #quit:hover{background:var(--card2);color:#ff7a7a}
+.page{display:none;min-height:0;min-width:0}
+.page.on{display:grid}
+.label{font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;font-weight:600;display:flex;align-items:center;justify-content:space-between}
+.scroll{overflow:auto;padding:22px 26px 40px;min-height:0}
+.ptitle{font-size:20px;font-weight:600;margin:0 0 4px}
+.psub{color:var(--dim);font-size:13px;margin:0 0 20px}
+
+/* cards + sliders (shared) */
+.card{background:var(--panel);border-radius:var(--r);margin:0 auto 14px;max-width:880px;overflow:hidden}
+.card h3{display:flex;align-items:center;gap:12px;margin:0;padding:15px 18px;font-size:14px;font-weight:600;cursor:pointer}
+.card h3 .ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:#7765ff1f}
+.card h3 .ic svg{stroke:var(--acc2)}
+.card h3 .sp{flex:1}
+.card h3 button{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:var(--dim);transition:.2s}
+.card h3 button:hover{background:var(--card2);color:var(--text)}
+.card .chev{transition:transform .25s}
+.card.closed .chev{transform:rotate(-90deg)}
+.rows{margin:0 8px 8px;padding:4px 14px 8px;background:var(--card);border-radius:12px;display:grid;grid-template-columns:1fr 1fr;column-gap:32px}
+.card.closed .rows{display:none}
+body.searching .card.closed .rows{display:grid}
+.row{padding:12px 0;border-bottom:1px solid var(--line)}
+.row:nth-last-child(-n+2):nth-child(odd),.row:last-child{border-bottom:0}
+.row .top{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;color:#d6d4e2;margin-bottom:9px;min-height:22px}
+.row .val{color:var(--dim);font-variant-numeric:tabular-nums;font-size:12.5px;min-width:44px;text-align:right}
+.row.changed .val{color:var(--text)}
+.row.full{grid-column:1/-1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;margin:0;background:transparent;cursor:pointer;--p:50%;--z:50%;--c:var(--acc)}
+input[type=range]:focus{outline:none}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:5px;
+  background:linear-gradient(to right,#2e2e39 0 min(var(--z),var(--p)),var(--c) min(var(--z),var(--p)) max(var(--z),var(--p)),#2e2e39 max(var(--z),var(--p)) 100%)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;margin-top:-5px;border-radius:50%;background:#fff;border:3px solid var(--c);box-shadow:0 2px 8px #0008;transition:transform .15s}
+input[type=range]:hover::-webkit-slider-thumb,input[type=range]:active::-webkit-slider-thumb{transform:scale(1.2)}
+
+/* display page */
+#p-display{grid-template-columns:240px 1fr 300px}
+.presets{display:flex;flex-direction:column;min-height:0;padding:22px 0 0 26px}
+.presets .label{padding:0 4px 12px}
+.add{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--dim);font-size:18px;line-height:1}
+.add:hover{background:var(--card2);color:var(--text)}
+#presets{flex:1;overflow:auto;padding:6px;background:var(--panel);border-radius:var(--r)}
+.preset{position:relative;display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:2px;border-radius:10px;cursor:pointer;color:#9997ab;transition:background .15s,color .15s}
+.preset:hover{color:var(--text)}
+.preset .k{width:16px;font-size:11px;color:#55536a;font-variant-numeric:tabular-nums}
+.preset.sel{background:var(--card2);color:var(--text);font-weight:600}
+.preset.sel::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:3px;background:var(--acc)}
+.preset.sel .k{color:var(--acc2)}
+.preset .mod{font-size:11px;color:var(--dim);font-weight:400}
+.preset .x{margin-left:auto;opacity:0;color:var(--dim);width:22px;height:22px;border-radius:6px;display:grid;place-items:center}
+.preset:hover .x{opacity:1}.preset .x:hover{background:#33333f;color:#ff7a7a}
+.cat{padding:14px 12px 6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#55536a;font-weight:600}
+.cat:first-child{padding-top:8px}
+.cat.cur{color:var(--acc2)}
+#saveRow{display:none;padding:0 0 8px}
+.field{width:100%;padding:10px 12px;border-radius:10px;border:1px solid transparent;background:var(--panel);color:var(--text);outline:none;margin-bottom:6px}
+.field:focus{border-color:#7765ff88}
+.presets .foot{padding:12px 4px 18px;font-size:12px;color:var(--dim);line-height:1.6}
+.right{padding:22px 26px 22px 0;overflow:auto;display:flex;flex-direction:column;gap:14px;min-height:0}
+canvas#curve{width:100%;aspect-ratio:1;border-radius:var(--r);background:var(--panel)}
+.legend{display:flex;gap:14px;font-size:11px;color:var(--dim)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.btn{width:100%;padding:11px;border-radius:12px;background:var(--card2);color:#d6d4e2;font-size:13px;transition:.2s}
+.btn:hover{background:#30303b;color:var(--text)}
+.btn.lime{background:#7765ff26;color:var(--acc2)}
+.btn.lime:hover{background:#7765ff3a}
+.btn.solid{background:var(--acc);color:#fff;font-weight:600;box-shadow:0 6px 22px #7765ff44}
+.btn.solid:hover{background:#8676ff}
+.tip{font-size:12px;color:var(--dim);line-height:1.55}
+
+/* crosshair library */
+#p-library{grid-template-rows:auto 1fr}
+.libhead{padding:22px 26px 0}
+.tabs{display:flex;gap:4px;margin-bottom:14px}
+.tabs button{padding:9px 16px;border-radius:10px;color:var(--dim);font-size:13px}
+.tabs button:hover{color:var(--text)}
+.tabs button.on{background:var(--card2);color:var(--text);font-weight:600}
+.chips{display:flex;gap:4px;flex-wrap:wrap;background:var(--panel);border-radius:12px;padding:5px;width:max-content;max-width:100%}
+.chips button{padding:7px 14px;border-radius:8px;font-size:12px;color:var(--dim);font-weight:600}
+.chips button:hover{color:var(--text)}
+.chips button.on{background:var(--acc);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;padding:16px 26px 40px;overflow:auto;align-content:start;min-height:0}
+.tile{position:relative;background:var(--panel);border-radius:14px;aspect-ratio:1.15;display:flex;flex-direction:column;cursor:pointer;transition:.15s;overflow:hidden;box-shadow:0 0 0 1px transparent inset}
+.tile:hover{background:var(--card)}
+.tile.on{box-shadow:0 0 0 2px var(--acc) inset}
+.tile .img{flex:1;display:grid;place-items:center;margin:6px 6px 0;border-radius:10px;background:radial-gradient(circle at 50% 50%,#24242d,#18181e)}
+.tile img{image-rendering:pixelated}
+.tile .nm{font-size:12.5px;color:#d6d4e2;padding:9px 12px}
+.tile .act{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--dim);opacity:0;transition:.15s;background:#0007;z-index:1}
+.tile:hover .act{opacity:1}
+.tile .act:hover{color:var(--text)}
+.tile .act.del:hover{color:#ff7a7a}
+.empty{grid-column:1/-1;color:var(--dim);text-align:center;padding:60px 0;line-height:1.7}
+
+/* designer */
+#p-designer{grid-template-columns:1fr 340px}
+.prevbox{position:relative;width:100%;aspect-ratio:1;border-radius:var(--r);overflow:hidden;display:grid;place-items:center}
+.prevbox img{image-rendering:pixelated}
+.bg-dark{background:#0a0a0e}
+.bg-night{background:linear-gradient(#1d1636 0 45%,#07070b 55%)}
+.bg-sky{background:linear-gradient(#8fb7d9 0 50%,#6d7a4a 50%)}
+.bg-grid{background:#17171d;background-image:linear-gradient(#272731 1px,transparent 1px),linear-gradient(90deg,#272731 1px,transparent 1px);background-size:20px 20px;background-position:center}
+.seg{display:flex;background:var(--bg);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;padding:7px 8px;border-radius:8px;font-size:12px;color:var(--dim)}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--card2);color:var(--text);font-weight:600}
+.right .seg{background:var(--panel)}
+.sw{position:relative;width:42px;height:24px;flex:none}
+.sw input{opacity:0;position:absolute;inset:0;margin:0;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;border-radius:99px;background:var(--bg);box-shadow:0 0 0 1px var(--line) inset;transition:.2s}
+.sw span::after{content:'';position:absolute;top:4px;left:4px;width:16px;height:16px;border-radius:50%;background:#55536a;transition:.2s}
+.sw input:checked+span{background:#7765ff33;box-shadow:none}
+.sw input:checked+span::after{left:22px;background:var(--acc);box-shadow:0 0 10px var(--acc)}
+.row.disabled{opacity:.45}
+.sw input:disabled{cursor:not-allowed}
+.colr{display:flex;align-items:center;gap:10px}
+.colr input[type=color]{-webkit-appearance:none;width:34px;height:26px;border:0;border-radius:8px;padding:0;background:none;cursor:pointer}
+.colr input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.colr input[type=color]::-webkit-color-swatch{border:0;border-radius:8px}
+.colr .hex{font:12px "Cascadia Mono",Consolas,monospace;color:var(--dim);text-transform:uppercase}
+.swatches{display:flex;gap:6px;margin-top:8px}
+.swatches button{width:20px;height:20px;border-radius:6px;border:1px solid #0006}
+.arms{display:flex;gap:6px}
+.arms button{padding:6px 12px;border-radius:8px;background:var(--bg);color:var(--dim);font-size:12px}
+.arms button.on{background:#7765ff2e;color:var(--acc2)}
+
+/* position */
+.monitor{position:relative;width:100%;border-radius:12px;box-shadow:0 0 0 2px var(--line) inset;background:linear-gradient(#17171f,#0c0c10);cursor:crosshair;overflow:hidden}
+.monitor::before,.monitor::after{content:'';position:absolute;background:#ffffff10}
+.monitor::before{left:50%;top:0;bottom:0;width:1px}
+.monitor::after{top:50%;left:0;right:0;height:1px}
+.monitor .pt{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:3px solid var(--acc);background:#fff;box-shadow:0 0 12px var(--acc)}
+.numrow{display:flex;gap:10px}
+.numrow label{flex:1;font-size:12px;color:var(--dim)}
+.numrow input{margin-top:6px}
+.numrow .field{background:var(--bg)}
+
+/* hotkeys */
+.keys{background:var(--panel);border-radius:var(--r);padding:6px 20px;max-width:640px}
+.keys div{display:flex;justify-content:space-between;align-items:center;padding:13px 0;font-size:13.5px;color:#d6d4e2;border-bottom:1px solid var(--line)}
+.keys div:last-child{border:0}
+kbd{font:11.5px "Cascadia Mono",Consolas,monospace;padding:5px 9px;border-radius:8px;background:var(--card2);color:var(--text)}
+
+/* update popup */
+.modal{position:fixed;inset:0;background:#07070acc;display:grid;place-items:center;z-index:10;backdrop-filter:blur(4px)}
+.modal .box{width:420px;max-width:calc(100% - 40px);background:var(--panel);border-radius:20px;padding:26px;box-shadow:0 30px 80px #000a,0 0 0 1px var(--line)}
+.modal .badge{display:inline-block;padding:5px 10px;border-radius:8px;background:#7765ff26;color:var(--acc2);font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.modal h2{margin:14px 0 6px;font:700 22px "Segoe UI Variable Display","Segoe UI",sans-serif}
+.modal .notes{max-height:180px;overflow:auto;margin:14px 0 18px;padding:12px 14px;border-radius:12px;background:var(--card);font-size:12.5px;color:#c9c7d6;line-height:1.6;white-space:pre-wrap}
+.modal .acts{display:flex;gap:10px}
+.modal .acts .btn{flex:1}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <svg width="38" height="29" viewBox="0 0 40 30"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a093ff"/><stop offset="1" stop-color="#6450ff"/></linearGradient></defs><path d="M3 27c1-9 5-16 11-20 4-3 9-4 13-2l11 4-9 3c-1 6-5 11-11 13l-4 4-2-3-5 4-1-4Z" fill="url(#lg)" stroke-linejoin="round"/><circle cx="22" cy="10" r="2.4" fill="#141419"/></svg>
+    <span>RAVEN</span>
+  </div>
+  <label class="search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search element" spellcheck="false" autocomplete="off"></label>
+  <div class="crumb" id="crumb"></div>
+  <div class="spacer"></div>
+  <button class="pill" id="xhPill" title="Toggle crosshair (Ctrl+Alt+C)"><span class="dot"></span><span id="xhStatus">Crosshair off</span></button>
+  <div class="pill" id="pill"><span class="dot"></span><span id="status">…</span></div>
+  <button class="power" id="power" title="Toggle display filter (Ctrl+Alt+N)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+  <div class="wc">
+    <button data-w="min" title="Minimize"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></button>
+    <button data-w="max" title="Maximize"><svg width="10" height="10" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg></button>
+    <button data-w="close" class="close" title="Close to tray"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></button>
+  </div>
+</header>
+<main>
+  <nav id="nav"></nav>
+
+  <!-- DISPLAY -->
+  <section class="page" id="p-display">
+    <aside class="presets">
+      <div class="label">Presets <button class="add" id="add" title="Save current as preset">+</button></div>
+      <div id="saveRow"><input class="field" id="saveCat" list="catList" placeholder="Game (e.g. ARMO)" maxlength="30"><input class="field" id="saveName" placeholder="Preset name, Enter to save" maxlength="40"><datalist id="catList"></datalist></div>
+      <div id="presets"></div>
+      <div class="foot">Double-click a slider to reset it.</div>
+    </aside>
+    <section class="scroll" id="cards"></section>
+    <aside class="right">
+      <div class="label">Output curve</div>
+      <canvas id="curve" width="520" height="520"></canvas>
+      <div class="legend"><span><i style="background:#ef5b5b"></i>Red</span><span><i style="background:#58d17a"></i>Green</span><span><i style="background:#5b8ff0"></i>Blue</span></div>
+      <div id="unlockBox" style="display:contents">
+        <div class="tip">Curve too strong and Windows refuses it? Unlock the full range once (needs admin + restart).</div>
+        <button class="btn lime" id="unlock">Unlock full gamma range</button>
+      </div>
+      <div class="tip" id="unlockedTip">✓ Full gamma range unlocked.</div>
+    </aside>
+  </section>
+
+  <!-- CROSSHAIR LIBRARY -->
+  <section class="page" id="p-library">
+    <div class="libhead">
+      <div class="tabs"><button data-lt="lib" class="on">Library</button><button data-lt="saved">My crosshairs</button></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <!-- DESIGNER -->
+  <section class="page" id="p-designer">
+    <section class="scroll" id="dcards"></section>
+    <aside class="right">
+      <div class="label">Preview</div>
+      <div class="prevbox bg-night" id="prevbox"><img id="prev" alt=""></div>
+      <div class="seg" id="bgSeg"><button data-bg="night" class="on">Night</button><button data-bg="dark">Dark</button><button data-bg="sky">Day</button><button data-bg="grid">Grid</button></div>
+      <div class="seg" id="zoomSeg"><button data-z="1">1×</button><button data-z="3" class="on">3×</button><button data-z="6">6×</button></div>
+      <div class="label" style="margin-top:8px">Save to my crosshairs</div>
+      <input class="field" id="xhName" placeholder="Name, e.g. ARMO Night" maxlength="40" style="margin:0">
+      <button class="btn solid" id="xhSave">Save crosshair</button>
+    </aside>
+  </section>
+
+  <!-- POSITION -->
+  <section class="page" id="p-position">
+    <section class="scroll">
+      <h2 class="ptitle">Position</h2>
+      <p class="psub">Most games aim at the exact screen center. Use Custom if the game's aim point is somewhere else, or click the screen below to place it.</p>
+      <div class="card" style="margin-left:0"><div class="rows" style="padding-top:16px">
+        <div class="row full"><div class="top"><span>Mode</span></div><div class="seg" data-k="pos" data-seg="center:Screen center,custom:Custom X / Y"></div></div>
+        <div class="row full"><div class="monitor" id="monitor"><div class="pt" id="pt"></div></div></div>
+        <div class="row full" style="display:grid;grid-template-columns:1fr 1fr;column-gap:32px;padding:0">
+          <div class="row"><div class="top"><span>Offset X</span><span class="val" id="offXv"></span></div><input type="range" min="-200" max="200" step="1" id="offX" style="--z:50%"></div>
+          <div class="row"><div class="top"><span>Offset Y</span><span class="val" id="offYv"></span></div><input type="range" min="-200" max="200" step="1" id="offY" style="--z:50%"></div>
+        </div>
+        <div class="row full numrow">
+          <label>X (px)<input class="field" type="number" id="numX"></label>
+          <label>Y (px)<input class="field" type="number" id="numY"></label>
+          <label>&nbsp;<button class="btn" id="toCenter" style="margin-top:6px">Back to center</button></label>
+        </div>
+        <div class="row full tip" id="scrInfo"></div>
+      </div></div>
+    </section>
+  </section>
+
+  <!-- ROBLOX FLAGS -->
+  <section class="page" id="p-flags">
+    <section class="scroll">
+      <h2 class="ptitle">Roblox FastFlags</h2>
+      <p class="psub">Only Roblox-allowlisted flags. Written to Bloxstrap's config. Restart Roblox to apply.</p>
+      <div class="card" style="margin-left:0"><div class="rows" id="smoothRow" style="padding-top:16px"></div></div>
+      <div class="card" style="margin-left:0"><div class="rows" id="flagRows" style="padding-top:16px"></div></div>
+    </section>
+  </section>
+
+  <!-- HOTKEYS -->
+  <section class="page" id="p-hotkeys">
+    <section class="scroll">
+      <h2 class="ptitle">Hotkeys</h2>
+      <p class="psub">These work everywhere, including in-game.</p>
+      <p class="psub" id="hkFail" style="color:var(--warn);display:none"></p>
+      <div class="keys">
+        <div>Display filter on/off <kbd>Ctrl Alt N</kbd></div>
+        <div>Preset in current game <kbd>Ctrl Alt 1–9</kbd></div>
+        <div>Switch game <kbd>Ctrl Alt PgUp / PgDn</kbd></div>
+        <div>Gamma up / down <kbd>Ctrl Alt ↑ / ↓</kbd></div>
+        <div>Crosshair on/off <kbd>Ctrl Alt C</kbd></div>
+      </div>
+    </section>
+  </section>
+</main>
+<div class="modal hide" id="upd"><div class="box">
+  <span class="badge">Update available</span>
+  <h2 id="updTitle"></h2>
+  <div class="tip" id="updSub"></div>
+  <div class="notes" id="updNotes"></div>
+  <div class="acts"><button class="btn" id="updLater">Later</button><button class="btn solid" id="updGo">Install &amp; restart</button></div>
+</div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const svg = (p,c,s=16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c||'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const ICON = {
+  sun:'<path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4"/><circle cx="12" cy="12" r="3.5"/>',
+  eye:'<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  temp:'<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0Z"/>',
+  rgb:'<circle cx="9" cy="9" r="5"/><circle cx="15" cy="9" r="5"/><circle cx="12" cy="15" r="5"/>',
+  xh:'<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
+  pen:'<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/>',
+  move:'<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>',
+  flag:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  key:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  dot:'<circle cx="12" cy="12" r="3"/>', ring:'<circle cx="12" cy="12" r="8"/>', line:'<path d="M4 12h6M14 12h6M12 4v6M12 14v6"/>', out:'<rect x="4" y="4" width="16" height="16" rx="3"/>',
+  bm:'<path d="M6 3h12v18l-6-4-6 4Z"/>', del:'<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>'};
+let S = null, page = 'display';
+const send = b => chrome.webview.postMessage(b || {}), queue = send;
+
+/* ---------- nav ---------- */
+const NAV = [['Essentials'],['display','Display','sun'],['library','Crosshairs','xh'],['designer','Designer','pen'],['position','Position','move'],['Roblox'],['flags','FastFlags','flag'],['System'],['hotkeys','Hotkeys','key']];
+$('nav').innerHTML = NAV.map(n => n.length === 1 ? `<div class="grp">${n[0]}</div>` : `<div class="item" data-p="${n[0]}">${svg(ICON[n[2]])}${n[1]}</div>`).join('')
+  + `<div class="bottom" title="Closing the window keeps Raven running in the tray."><span class="av"><svg width="20" height="15" viewBox="0 0 40 30"><path d="M3 27c1-9 5-16 11-20 4-3 9-4 13-2l11 4-9 3c-1 6-5 11-11 13l-4 4-2-3-5 4-1-4Z" fill="#fff"/></svg></span>
+     <span class="who">Raven <span id="ver"></span><small id="updLine"></small></span>
+     <button id="quit" title="Quit Raven">${svg('<path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/>')}</button></div>`;
+function go(p) {
+  page = p; try { localStorage.setItem('page', p) } catch {}
+  let grp = '', label = '';
+  for (const n of NAV) { if (n.length === 1) grp = n[0]; else if (n[0] === p) { label = n[1]; break; } }
+  $('crumb').innerHTML = `<span class="from">${grp}</span>${svg('<path d="M5 12h14M13 6l6 6-6 6"/>', null, 15)}<span>${label}</span>`;
+  document.querySelectorAll('nav .item').forEach(i => i.classList.toggle('on', i.dataset.p === p));
+  document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === 'p-' + p));
+  if (S) render();
+}
+$('nav').onclick = e => { const i = e.target.closest('.item'); if (i) go(i.dataset.p); };
+
+/* ---------- display page ---------- */
+const A = '#7765ff';
+const SL = [
+  ['Brightness',A],['Contrast',A],['Exposure',A],['Gamma',A],
+  ['Shadows',A],['Highlights',A],['Blacks',A],['Whites',A],
+  ['Temperature',A],['Tint',A],
+  ['Red','#ef5b5b'],['Green','#58d17a'],['Blue','#5b8ff0'],['Dark Lift',A]];
+const GROUPS = [['Basic',[0,1,2,3],'sun'],['Visibility',[13,4,5,6,7],'eye'],['White balance',[8,9],'temp'],['RGB channels',[10,11,12],'rgb']];
+let dragging = -1, closed = {};
+try { closed = JSON.parse(localStorage.getItem('closed') || '{}') } catch {}
+const inputs = [], valEls = [], rowEls = [];
+
+const cardHead = (name, ic, col, reset) => `<h3><span class="ic">${svg(ICON[ic],col)}</span>${name}<span class="sp"></span>
+  ${reset ? `<button class="reset" title="Reset section">${svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>')}</button>` : ''}
+  <button class="chev">${svg('<path d="m6 9 6 6 6-6"/>')}</button></h3>`;
+
+$('cards').innerHTML = GROUPS.map(([name,idx,ic,col],g) => `
+  <div class="card${closed['c'+g]?' closed':''}" data-key="c${g}">${cardHead(name, ic, col, true)}
+    <div class="rows">${idx.map(i => `
+      <div class="row" id="row${i}"><div class="top"><span>${SL[i][0]}</span><span class="val" id="val${i}">0.00</span></div>
+      <input type="range" min="-1" max="1" step="0.01" value="0" id="in${i}" style="--c:${SL[i][1]}"></div>`).join('')}
+    </div></div>`).join('');
+$('cards').querySelectorAll('.card').forEach((card, g) => card.querySelector('.reset').addEventListener('click', e => { e.stopPropagation(); send({cmd:'reset', idx:GROUPS[g][1]}); }));
+
+SL.forEach((_, i) => {
+  const el = inputs[i] = $('in'+i); valEls[i] = $('val'+i); rowEls[i] = $('row'+i);
+  el.addEventListener('pointerdown', () => dragging = i);
+  el.addEventListener('input', () => { let v = +el.value; if (Math.abs(v) < 0.03) v = 0; paint(i, v); queue({cmd:'set', i, v}); });
+  el.addEventListener('dblclick', () => { paint(i, 0); el.value = 0; queue({cmd:'set', i, v:0}); });
+});
+addEventListener('pointerup', () => dragging = -1);
+function paint(i, v) {
+  inputs[i].style.setProperty('--p', ((v + 1) * 50) + '%');
+  valEls[i].textContent = (v > 0 ? '+' : '') + v.toFixed(2);
+  rowEls[i].classList.toggle('changed', v !== 0);
+}
+
+$('presets').onclick = e => {
+  const p = e.target.closest('.preset'); if (!p) return;
+  const i = +p.dataset.i;
+  if (e.target.closest('.x')) { if (confirm(`Delete preset "${S.presets[i].name}"?`)) send({cmd:'delete', index:i}); }
+  else send({cmd:'select', index:i});
+};
+$('add').onclick = () => {
+  const row = $('saveRow'), inp = $('saveName'), open = row.style.display !== 'block';
+  row.style.display = open ? 'block' : 'none';
+  const p = S && S.selected >= 0 ? S.presets[S.selected] : null;
+  if (open) { $('saveCat').value = p ? p.cat : 'General'; inp.value = p ? p.name : ''; inp.focus(); inp.select(); }
+};
+$('saveRow').onkeydown = e => {
+  if (e.key === 'Enter' && $('saveName').value.trim()) { send({cmd:'save', name:$('saveName').value, cat:$('saveCat').value}); $('saveRow').style.display = 'none'; }
+  if (e.key === 'Escape') $('saveRow').style.display = 'none';
+};
+
+function renderDisplay() {
+  S.vals.forEach((v, i) => { if (i !== dragging) { inputs[i].value = v; paint(i, v); } });
+  const cur = S.selected >= 0 ? S.presets[S.selected].cat : (S.presets[0] || {}).cat;
+  let html = '', last = null, n = 0;
+  S.presets.forEach((p, i) => {
+    if (p.cat !== last) { last = p.cat; n = 0; html += `<div class="cat${p.cat === cur ? ' cur' : ''}">${esc(p.cat)}</div>`; }
+    n++;
+    html += `<div class="preset${i === S.selected ? ' sel' : ''}" data-i="${i}">
+      <span class="k">${p.cat === cur && n <= 9 ? n : ''}</span><span>${esc(p.name)}${i === S.selected && S.modified ? ' <span class="mod">· edited</span>' : ''}</span>
+      <span class="x" title="Delete">×</span></div>`;
+  });
+  if ($('presets').innerHTML !== html) $('presets').innerHTML = html;
+  $('catList').innerHTML = [...new Set(S.presets.map(p => p.cat))].map(c => `<option value="${esc(c)}">`).join('');
+  drawCurve();
+}
+function drawCurve() {
+  const c = $('curve'), g = c.getContext('2d'), n = c.width, pad = 16, w = n - pad * 2;
+  g.clearRect(0, 0, n, n);
+  g.strokeStyle = '#1d2027'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const p = pad + k * w / 4; g.beginPath(); g.moveTo(p, pad); g.lineTo(p, n - pad); g.moveTo(pad, p); g.lineTo(n - pad, p); g.stroke(); }
+  g.setLineDash([6, 6]); g.strokeStyle = '#3a3e48'; g.beginPath(); g.moveTo(pad, n - pad); g.lineTo(n - pad, pad); g.stroke(); g.setLineDash([]);
+  g.globalCompositeOperation = 'lighter'; g.lineWidth = 4; g.lineJoin = 'round';
+  ['#ef5b5bcc', '#58d17acc', '#5b8ff0cc'].forEach((col, ch) => {
+    g.strokeStyle = col; g.beginPath();
+    S.curve[ch].forEach((y, i) => { const x = pad + i / 64 * w, yy = n - pad - y * w; i ? g.lineTo(x, yy) : g.moveTo(x, yy); });
+    g.stroke();
+  });
+  g.globalCompositeOperation = 'source-over';
+}
+
+/* ---------- crosshair: shared ---------- */
+const SHAPE = {lines:true,length:6,thickness:2,gap:3,rotation:0,top:true,bottom:true,left:true,right:true,dot:false,dotSize:2,dotSquare:true,
+  circle:false,radius:12,circleThickness:1.5,smooth:false,opacity:1,color:'#39ff88',outline:true,outlineWidth:1,outlineColor:'#000000',outlineOpacity:.85};
+const LIB = [
+  ['Classic','Field Green',{}],
+  ['Classic','Red Thin',{color:'#ff3b3b',thickness:1,length:7,gap:4}],
+  ['Classic','Cyan Box',{color:'#2fe6e6',length:5,dot:true}],
+  ['Classic','White Bold',{color:'#ffffff',thickness:3,length:8,gap:4}],
+  ['Classic','Violet Plus',{color:'#b04cff',thickness:3,length:6,gap:0,outline:false}],
+  ['Classic','Amber',{color:'#ffb020',thickness:2,length:5,gap:2}],
+  ['Dot','Pin Dot',{lines:false,dot:true,dotSize:3}],
+  ['Dot','Red Dot',{lines:false,dot:true,dotSize:5,dotSquare:false,color:'#ff3b3b',smooth:true}],
+  ['Dot','Micro',{lines:false,dot:true,dotSize:2,color:'#ffffff'}],
+  ['Dot','Magenta Dot',{lines:false,dot:true,dotSize:4,dotSquare:false,color:'#ff3bd2',smooth:true}],
+  ['Tactical','T-Shape',{top:false,length:7}],
+  ['Tactical','X-Ray',{rotation:45,color:'#ffffff',length:6,gap:4,smooth:true}],
+  ['Tactical','Wide Gap',{color:'#ffd23f',length:9,gap:9,dot:true}],
+  ['Tactical','Longshot',{color:'#ffffff',thickness:1,length:28,gap:6,dot:true,dotSize:1}],
+  ['Tactical','Brackets',{color:'#2fe6e6',thickness:2,length:4,gap:8,rotation:45,smooth:true,dot:true,dotSize:2}],
+  ['Circle','Ring Dot',{lines:false,circle:true,radius:10,dot:true,dotSquare:false,dotSize:3,smooth:true}],
+  ['Circle','Ring Cross',{circle:true,radius:12,thickness:1,length:5,gap:7,color:'#ffffff',smooth:true}],
+  ['Circle','Halo',{lines:false,circle:true,radius:6,circleThickness:2,color:'#2fe6e6',smooth:true}],
+  ['Circle','Scope',{circle:true,radius:22,circleThickness:1,thickness:1,length:16,gap:4,color:'#ff3b3b',smooth:true,dot:true,dotSize:1}],
+  ['Minimal','Tiny Plus',{color:'#ffffff',thickness:1,length:3,gap:1}],
+  ['Minimal','Gap Dot',{thickness:1,length:4,gap:5,dot:true,dotSize:1}],
+  ['Minimal','Ghost',{color:'#ffffff',opacity:.55,outline:false}],
+  ['Minimal','No Outline',{outline:false,color:'#39ff88',thickness:2,length:5,gap:2}]];
+const CATS = ['All','Classic','Dot','Tactical','Circle','Minimal'];
+const cfgOf = o => Object.assign({}, SHAPE, o);
+let libTab = 'lib', libCat = 'All', lastPick = null;
+const thumbs = {lib: [], saved: []};
+let savedSig = '', lastGrid = '';
+
+function fitImg(img, max) {
+  img.onload = () => { const s = Math.max(1, Math.min(4, Math.floor(max / img.naturalWidth))); img.style.width = img.naturalWidth * s + 'px'; };
+}
+
+/* ---------- library ---------- */
+$('chips').innerHTML = CATS.map(c => `<button data-c="${c}"${c === libCat ? ' class="on"' : ''}>${c}</button>`).join('');
+$('chips').onclick = e => { const b = e.target.closest('button'); if (!b) return; libCat = b.dataset.c; $('chips').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderGrid(); };
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  libTab = b.dataset.lt; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('chips').style.display = libTab === 'lib' ? '' : 'none'; renderGrid();
+});
+
+function renderGrid() {
+  let html;
+  if (libTab === 'lib') {
+    html = LIB.map((it, i) => [it, i]).filter(([it]) => libCat === 'All' || it[0] === libCat).map(([it, i]) => `
+      <div class="tile${lastPick === 'lib' + i ? ' on' : ''}" data-i="${i}">
+        <button class="act bm" title="Save to my crosshairs">${svg(ICON.bm)}</button>
+        <div class="img">${thumbs.lib[i] ? `<img src="${thumbs.lib[i]}">` : ''}</div><div class="nm">${esc(it[1])}</div></div>`).join('');
+  } else {
+    html = S.xhSaved.length ? S.xhSaved.map((s, i) => `
+      <div class="tile${lastPick === 'saved' + i ? ' on' : ''}" data-i="${i}">
+        <button class="act del" title="Delete">${svg(ICON.del)}</button>
+        <div class="img">${thumbs.saved[i] ? `<img src="${thumbs.saved[i]}">` : ''}</div><div class="nm">${esc(s.name)}</div></div>`).join('')
+      : `<div class="empty">No saved crosshairs yet.<br>Make one in the Designer, or hit the bookmark on any Library crosshair.</div>`;
+  }
+  if (html === lastGrid) return;
+  lastGrid = html;
+  $('grid').innerHTML = html;
+  $('grid').querySelectorAll('img').forEach(img => fitImg(img, 110));
+  if ($('q').value) applySearch();
+}
+$('grid').onclick = e => {
+  const t = e.target.closest('.tile'); if (!t) return;
+  const i = +t.dataset.i;
+  if (libTab === 'lib') {
+    if (e.target.closest('.bm')) {
+      const name = LIB[i][1];
+      send({cmd:'xhset', v:Object.assign(cfgOf(LIB[i][2]), {on:true})}); send({cmd:'xhsave', name});
+    } else send({cmd:'xhset', v:Object.assign(cfgOf(LIB[i][2]), {on:true})});
+    lastPick = 'lib' + i;
+  } else {
+    if (e.target.closest('.del')) { if (confirm(`Delete "${S.xhSaved[i].name}"?`)) send({cmd:'xhdel', index:i}); return; }
+    send({cmd:'xhload', index:i}); lastPick = 'saved' + i;
+  }
+  renderGrid();
+};
+
+/* ---------- designer ---------- */
+const SW = ['#39ff88','#a3d14a','#2fe6e6','#ffffff','#ff3b3b','#ffd23f','#ff3bd2','#b04cff'];
+const D = [
+  ['General','xh','#a3d14a',[
+    ['toggle','on','Show crosshair'],['toggle','smooth','Smooth edges'],
+    ['color','color','Color'],['range','opacity','Opacity',0,1,.05,'%']]],
+  ['Lines','line','#2fe6e6',[
+    ['toggle','lines','Show lines'],['arms','','Arms'],
+    ['range','length','Length',0,60,1,'px'],['range','thickness','Thickness',1,12,1,'px'],
+    ['range','gap','Gap',0,40,1,'px'],['range','rotation','Rotation',0,90,1,'°']]],
+  ['Center dot','dot','#ff3b3b',[
+    ['toggle','dot','Show dot'],['seg','dotSquare','Shape','true:Square,false:Round'],
+    ['range','dotSize','Size',1,16,1,'px']]],
+  ['Circle','ring','#b04cff',[
+    ['toggle','circle','Show circle'],['range','radius','Radius',2,80,1,'px'],
+    ['range','circleThickness','Thickness',1,10,.5,'px']]],
+  ['Outline','out','#8a8f9c',[
+    ['toggle','outline','Show outline'],['range','outlineWidth','Width',1,4,1,'px'],
+    ['color','outlineColor','Color'],['range','outlineOpacity','Opacity',0,1,.05,'%']]]];
+
+function ctl([type, k, label, a, b, step, unit]) {
+  if (type === 'toggle') return `<div class="row"><div class="top"><span>${label}</span><label class="sw"><input type="checkbox" data-k="${k}"><span></span></label></div></div>`;
+  if (type === 'color') return `<div class="row"><div class="top"><span>${label}</span><span class="colr"><span class="hex" data-hex="${k}"></span><input type="color" data-k="${k}"></span></div>
+    <div class="swatches">${SW.map(c => `<button style="background:${c}" data-sw="${k}" data-c="${c}"></button>`).join('')}</div></div>`;
+  if (type === 'seg') return `<div class="row"><div class="top"><span>${label}</span></div><div class="seg" data-k="${k}" data-seg="${a}"></div></div>`;
+  if (type === 'arms') return `<div class="row"><div class="top"><span>${label}</span></div><div class="arms">${['top','bottom','left','right'].map(s => `<button data-arm="${s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div></div>`;
+  return `<div class="row"><div class="top"><span>${label}</span><span class="val" data-val="${k}" data-unit="${unit}"></span></div>
+    <input type="range" min="${a}" max="${b}" step="${step}" data-k="${k}" style="--z:0%"></div>`;
+}
+$('dcards').innerHTML = D.map(([name, ic, col, ctls], g) => `<div class="card${closed['d'+g]?' closed':''}" data-key="d${g}">${cardHead(name, ic, col, false)}<div class="rows">${ctls.map(ctl).join('')}</div></div>`).join('');
+
+
+document.querySelectorAll('.seg[data-seg]').forEach(s => {
+  s.innerHTML = s.dataset.seg.split(',').map(o => { const [v, l] = o.split(':'); return `<button data-v="${v}">${l}</button>`; }).join('');
+});
+
+const xhVal = (k, v) => send({cmd:'xh', k, v});
+document.addEventListener('input', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  const el = e.target;
+  if (el.type === 'checkbox') xhVal(k, el.checked);
+  else if (el.type === 'color') xhVal(k, el.value);
+  else if (el.type === 'range') { fmtRange(el); xhVal(k, +el.value); }
+});
+const setXY = () => send({cmd:'xhset', v:{pos:'custom', x:Math.round(+$('numX').value), y:Math.round(+$('numY').value)}});
+$('numX').onchange = setXY; $('numY').onchange = setXY;
+const paintOff = (el, v) => { el.style.setProperty('--p', ((v + 200) / 4) + '%'); $(el.id + 'v').textContent = (v > 0 ? '+' : '') + v + 'px'; };
+['offX', 'offY'].forEach(id => $(id).addEventListener('input', () => {
+  const ox = +$('offX').value, oy = +$('offY').value, cx = Math.floor(S.screen.w / 2), cy = Math.floor(S.screen.h / 2);
+  paintOff($(id), +$(id).value);
+  $('numX').value = cx + ox; $('numY').value = cy + oy;
+  send({cmd:'xhset', v:{pos:'custom', x:cx + ox, y:cy + oy}});
+}));
+document.addEventListener('click', e => {
+  const sb = e.target.closest('.seg[data-k] button');
+  if (sb) { const k = sb.parentElement.dataset.k, v = sb.dataset.v; xhVal(k, v === 'true' ? true : v === 'false' ? false : v); }
+  const arm = e.target.closest('[data-arm]'); if (arm) xhVal(arm.dataset.arm, !S.xh[arm.dataset.arm]);
+  const sw = e.target.closest('[data-sw]'); if (sw) xhVal(sw.dataset.sw, sw.dataset.c);
+  const h = e.target.closest('.card h3');
+  if (h && !e.target.closest('.reset')) {
+    const card = h.parentElement; card.classList.toggle('closed');
+    closed[card.dataset.key] = card.classList.contains('closed');
+    try { localStorage.setItem('closed', JSON.stringify(closed)) } catch {}
+  }
+});
+function fmtRange(el) {
+  const min = +el.min, max = +el.max, v = +el.value, k = el.dataset.k;
+  el.style.setProperty('--p', ((v - min) / (max - min) * 100) + '%');
+  const lab = document.querySelector(`[data-val="${k}"]`);
+  if (lab) lab.textContent = lab.dataset.unit === '%' ? Math.round(v * 100) + '%' : (v > 0 && min < 0 ? '+' : '') + v + lab.dataset.unit;
+}
+
+document.querySelectorAll('#bgSeg button').forEach(b => b.onclick = () => {
+  $('prevbox').className = 'prevbox bg-' + b.dataset.bg; document.querySelectorAll('#bgSeg button').forEach(x => x.classList.toggle('on', x === b));
+});
+let zoom = 3;
+document.querySelectorAll('#zoomSeg button').forEach(b => b.onclick = () => {
+  zoom = +b.dataset.z; document.querySelectorAll('#zoomSeg button').forEach(x => x.classList.toggle('on', x === b)); sizePrev();
+});
+function sizePrev() { const img = $('prev'); if (img.naturalWidth) img.style.width = img.naturalWidth * zoom + 'px'; }
+$('prev').onload = sizePrev;
+$('xhSave').onclick = () => { const n = $('xhName').value.trim(); if (n) { send({cmd:'xhsave', name:n}); $('xhName').value = ''; $('xhSave').textContent = 'Saved ✓'; setTimeout(() => $('xhSave').textContent = 'Save crosshair', 1200); } };
+$('xhName').onkeydown = e => { if (e.key === 'Enter') $('xhSave').click(); };
+
+/* ---------- position ---------- */
+$('monitor').onclick = e => {
+  const r = $('monitor').getBoundingClientRect();
+  send({cmd:'xhset', v:{pos:'custom', x:Math.round((e.clientX - r.left) / r.width * S.screen.w), y:Math.round((e.clientY - r.top) / r.height * S.screen.h)}});
+};
+$('toCenter').onclick = () => send({cmd:'xh', k:'pos', v:'center'});
+
+function renderXH() {
+  const x = S.xh;
+  document.querySelectorAll('[data-k]').forEach(el => {
+    const k = el.dataset.k; if (!(k in x) || el === document.activeElement) return;
+    if (el.classList.contains('seg')) el.querySelectorAll('button').forEach(b => b.classList.toggle('on', String(x[k]) === b.dataset.v));
+    else if (el.type === 'checkbox') el.checked = x[k];
+    else if (el.type === 'color') el.value = x[k];
+    else if (el.type === 'number') el.value = Math.round(x[k]);
+    else if (el.type === 'range') { el.value = x[k]; fmtRange(el); }
+  });
+  document.querySelectorAll('[data-hex]').forEach(el => el.textContent = x[el.dataset.hex]);
+  document.querySelectorAll('[data-arm]').forEach(b => b.classList.toggle('on', x[b.dataset.arm]));
+  $('prev').src = S.xhPreview;
+  const custom = x.pos === 'custom';
+  const px = custom ? x.x : Math.floor(S.screen.w / 2), py = custom ? x.y : Math.floor(S.screen.h / 2);
+  if (document.activeElement !== $('numX')) $('numX').value = Math.round(px);
+  if (document.activeElement !== $('numY')) $('numY').value = Math.round(py);
+  [['offX', px - Math.floor(S.screen.w / 2)], ['offY', py - Math.floor(S.screen.h / 2)]].forEach(([id, v]) => {
+    if (document.activeElement !== $(id)) { $(id).value = Math.round(v); paintOff($(id), Math.round(Math.max(-200, Math.min(200, v)))); $(id + 'v').textContent = (v > 0 ? '+' : '') + Math.round(v) + 'px'; }
+  });
+  $('monitor').style.aspectRatio = S.screen.w + '/' + S.screen.h;
+  $('pt').style.left = (px / S.screen.w * 100) + '%'; $('pt').style.top = (py / S.screen.h * 100) + '%';
+  $('scrInfo').textContent = `Primary display ${S.screen.w}×${S.screen.h}. Crosshair at ${Math.round(px)}, ${Math.round(py)}.`;
+  const sig = JSON.stringify(S.xhSaved);
+  if (sig !== savedSig) { savedSig = sig; send({cmd:'thumbs', id:'saved', items:S.xhSaved.map(s => s.cfg)}); }
+}
+
+/* ---------- header + messaging ---------- */
+document.querySelector('header').addEventListener('mousedown', e => {
+  if (e.button === 0 && !e.target.closest('button,.search')) e.detail === 2 ? send({cmd:'max'}) : send({cmd:'drag'});
+});
+document.querySelectorAll('.wc button').forEach(b => b.onclick = () => send({cmd: b.dataset.w}));
+$('power').onclick = () => send({cmd:'active', on:!S.active});
+$('xhPill').onclick = () => send({cmd:'xh', k:'on', v:!S.xh.on});
+$('unlock').onclick = () => send({cmd:'unlock'});
+$('quit').onclick = () => send({cmd:'quit'});
+$('smoothRow').onchange = e => { if (e.target.id === 'smoothSw') send({cmd:'smooth', on:e.target.checked}); };
+$('smoothRow').onclick = e => { if (e.target.id === 'smoothRefresh') send({cmd:'smoothrefresh'}); };
+$('flagRows').onchange = e => { const c = e.target.closest('[data-flag]'); if (c) send({cmd:'flag', id:c.dataset.flag, on:c.checked}); };
+
+chrome.webview.addEventListener('message', e => {
+  if (e.data.thumbs) { thumbs[e.data.id] = e.data.thumbs; if (page === 'library') renderGrid(); return; }
+  S = e.data; render();
+});
+
+function render() {
+  $('power').classList.toggle('on', S.active);
+  $('pill').className = 'pill' + (S.active ? (S.ok ? ' on' : ' warn') : '');
+  $('status').textContent = S.status;
+  $('hkFail').style.display = S.hotkeyFails.length ? '' : 'none';
+  $('hkFail').textContent = 'Taken by another app, so these won\'t work: ' + S.hotkeyFails.join(', ') + '. Close that app and restart Raven.';
+  $('unlockBox').style.display = S.gammaUnlocked ? 'none' : 'contents';
+  $('unlockedTip').style.display = S.gammaUnlocked ? '' : 'none';
+  $('xhPill').className = 'pill' + (S.xh.on ? ' on' : '');
+  $('xhStatus').textContent = S.xh.on ? 'Crosshair on' : 'Crosshair off';
+  const sm = S.smooth;
+  $('smoothRow').innerHTML = `<div class="row full${sm.capable ? '' : ' disabled'}"><div class="top"><span>Smooth Motion</span><label class="sw"><input type="checkbox" id="smoothSw"${sm.on ? ' checked' : ''}${sm.capable ? '' : ' disabled'}><span></span></label></div><div class="tip"${sm.error ? ' style="color:var(--warn)"' : ''}>${esc(sm.note)}</div></div>`
+    + (sm.capable ? `<div class="row full"><div class="tip">Roblox: ${esc(sm.exe)}</div><button class="btn" id="smoothRefresh" style="margin-top:6px">Find latest Roblox</button></div>` : '');
+  $('flagRows').innerHTML = S.flags.map(f => `<div class="row full"><div class="top"><span>${esc(f.name)}</span><label class="sw"><input type="checkbox" data-flag="${f.id}"${f.on ? ' checked' : ''}><span></span></label></div><div class="tip">${esc(f.desc)}</div></div>`).join('');
+  $('ver').textContent = 'v' + S.version;
+  $('updLine').innerHTML = S.update ? `<button id="updShow">v${esc(S.update.version)} available</button>`
+    : S.updateStatus ? esc(S.updateStatus) : S.updatesOn ? `<button id="updCheck">Check for updates</button>` : 'Closes to tray';
+  const showUpd = S.update && dismissed !== S.update.version;
+  $('upd').classList.toggle('hide', !showUpd);
+  if (S.update) {
+    $('updTitle').textContent = 'Raven v' + S.update.version;
+    $('updSub').textContent = S.updateStatus || `You have v${S.version}. Raven will restart after installing.`;
+    $('updNotes').textContent = S.update.notes || 'No release notes.';
+    $('updNotes').classList.toggle('hide', !S.update.notes);
+  }
+  renderDisplay(); renderXH();
+  if (page === 'library') renderGrid();
+  applySearch();
+}
+
+let dismissed = null;
+$('updLater').onclick = () => { dismissed = S.update.version; render(); };
+$('updGo').onclick = () => { $('updGo').disabled = true; send({cmd:'update'}); };
+$('nav').addEventListener('click', e => {
+  if (e.target.id === 'updCheck') send({cmd:'checkupdate'});
+  if (e.target.id === 'updShow') { dismissed = null; render(); }
+});
+
+function applySearch() {
+  const q = $('q').value.trim().toLowerCase(), hits = {};
+  document.body.classList.toggle('searching', !!q);
+  document.querySelectorAll('.page').forEach(pg => {
+    let n = 0;
+    pg.querySelectorAll('.row, .preset, .tile, .keys > div').forEach(r => {
+      const card = r.closest('.card'), title = card ? card.querySelector('h3').textContent.toLowerCase() : '';
+      const ok = !q || r.textContent.toLowerCase().includes(q) || title.includes(q);
+      r.classList.toggle('hide', !ok); if (ok && q) n++;
+    });
+    pg.querySelectorAll('.card').forEach(c => c.classList.toggle('hide', !!q && !c.querySelector('.row:not(.hide)')));
+    hits[pg.id.slice(2)] = n;
+  });
+  document.querySelectorAll('nav .item').forEach(i => i.classList.toggle('dim', !!q && !hits[i.dataset.p]));
+  if (q && !hits[page]) { const p = Object.keys(hits).find(k => hits[k]); if (p) go(p); }
+}
+$('q').addEventListener('input', applySearch);
+$('q').addEventListener('keydown', e => { if (e.key === 'Escape') { $('q').value = ''; applySearch(); } });
+addEventListener('keydown', e => { if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); $('q').focus(); $('q').select(); } });
+
+let start = 'display'; try { start = localStorage.getItem('page') || 'display' } catch {}
+go(start);
+send();
+send({cmd:'thumbs', id:'lib', items:LIB.map(it => cfgOf(it[2]))});
+</script>
+</body>
+</html>
