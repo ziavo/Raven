@@ -5,7 +5,7 @@ Raven is a small Windows utility for playing dark games. It adjusts your display
 ## Features
 
 **Display filter**
-Brightness, contrast, gamma, shadow and highlight controls applied through the Windows gamma ramp. It works in any game and in fullscreen. On NVIDIA cards there is also a Digital Vibrance slider for stronger colours. You can save presets for each game and switch between them with a hotkey.
+Brightness, contrast, gamma, shadow and highlight controls applied through the Windows gamma ramp. It works in any game and in fullscreen. On NVIDIA cards there is also a Digital Vibrance slider for stronger colours. You can save presets for each game and switch between them with a hotkey, and share a whole game's presets with friends as a short code they paste into Raven.
 
 **Crosshair overlay**
 Choose from the built-in library or design your own: shape, size, thickness, gap, outline, colour and position. The overlay doesn't take clicks, stays on top of the game, and is hidden from screenshots and recordings.

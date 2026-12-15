@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { send, State } from "./api";
+import { exportPresets, importPresets, send, State } from "./api";
 import { Icon, Panel, Row, Slider } from "./ui";
 
 const A = "#7765ff";
@@ -28,28 +28,56 @@ const HINTS: Record<number, string> = {
 const fmt = (v: number) => (v > 0 ? "+" : "") + v.toFixed(2);
 
 export function PresetList({ s }: { s: State }) {
-  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState<"" | "save" | "import">("");
   const cur = s.selected >= 0 ? s.presets[s.selected] : null;
   const [cat, setCat] = useState("");
   const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState("");
   const curCat = cur?.cat ?? s.presets[0]?.cat;
   let last = "", n = 0;
 
-  const open = () => { setCat(cur?.cat ?? "General"); setName(cur?.name ?? ""); setSaving(true); };
-  const save = () => { if (name.trim()) { send({ cmd: "save", cat, name }); setSaving(false); } };
+  useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(""), 4000); return () => clearTimeout(t); } }, [msg]);
+  const toggle = (f: "save" | "import") => {
+    if (form === f) return setForm("");
+    if (f === "save") { setCat(cur?.cat ?? "General"); setName(cur?.name ?? ""); }
+    setCode(""); setForm(f);
+  };
+  const save = () => { if (name.trim()) { send({ cmd: "save", cat, name }); setForm(""); } };
+  const doImport = async () => {
+    const added = await importPresets(code);
+    if (added) { setMsg(`Imported ${added} preset${added === 1 ? "" : "s"}`); setForm(""); }
+    else setMsg("That isn't a Raven preset code");
+  };
+  const share = async (c: string) => {
+    const text = await exportPresets(c);
+    try { await navigator.clipboard.writeText(text); setMsg(`Copied ${c} presets. Send the code to a friend`); }
+    catch { setCode(text); setForm("import"); setMsg("Couldn't use the clipboard. Copy the code below"); }
+  };
 
   return (
     <>
       <div className="list-head">
         <span>Presets</span>
-        <button className="icon-btn" title="Save current settings as a preset" onClick={() => (saving ? setSaving(false) : open())}><Icon name={saving ? "x" : "plus"} size={16} /></button>
+        <span className="head-btns">
+          <button className="icon-btn" title="Import presets from a code" onClick={() => toggle("import")}><Icon name={form === "import" ? "x" : "download"} size={16} /></button>
+          <button className="icon-btn" title="Save current settings as a preset" onClick={() => toggle("save")}><Icon name={form === "save" ? "x" : "plus"} size={16} /></button>
+        </span>
       </div>
-      {saving && (
+      {msg && <p className="list-msg">{msg}</p>}
+      {form === "import" && (
+        <div className="save-form">
+          <textarea className="field code" autoFocus value={code} onChange={e => setCode(e.target.value)} placeholder="Paste a preset code (starts with raven1:)" rows={3} spellCheck={false}
+            onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); doImport(); } if (e.key === "Escape") setForm(""); }} />
+          <button className="btn solid" disabled={!code.trim()} onClick={doImport}>Import presets</button>
+        </div>
+      )}
+      {form === "save" && (
         <div className="save-form">
           <input className="field" value={cat} onChange={e => setCat(e.target.value)} placeholder="Game, e.g. ARMO" maxLength={30} list="cats" />
           <datalist id="cats">{[...new Set(s.presets.map(p => p.cat))].map(c => <option key={c} value={c} />)}</datalist>
           <input className="field" autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="Preset name" maxLength={40}
-            onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") setSaving(false); }} />
+            onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") setForm(""); }} />
           <button className="btn solid" onClick={save}>Save preset</button>
         </div>
       )}
@@ -61,10 +89,21 @@ export function PresetList({ s }: { s: State }) {
           const sel = i === s.selected;
           return (
             <div key={i}>
-              {head && <div className={`group${p.cat === curCat ? " cur" : ""}`}>{p.cat}</div>}
+              {head && (
+                <div className={`group${p.cat === curCat ? " cur" : ""}`}>
+                  <span>{p.cat}</span>
+                  <button className="share" title={`Copy a code to share your ${p.cat} presets`} onClick={() => share(p.cat)}><Icon name="share" size={13} /></button>
+                </div>
+              )}
               <div className={`item${sel ? " on" : ""}`} onClick={() => send({ cmd: "select", index: i })}>
                 <span className="key">{p.cat === curCat && n <= 9 ? n : ""}</span>
                 <span className="name">{p.name}{sel && s.modified && <em> edited</em>}</span>
+                {sel && s.modified && (
+                  <button className="save-edit" title={`Save changes to "${p.name}"`}
+                    onClick={e => { e.stopPropagation(); send({ cmd: "save", cat: p.cat, name: p.name }); setMsg(`Saved ${p.name}`); }}>
+                    Save
+                  </button>
+                )}
                 <button className="del" title="Delete preset" onClick={e => { e.stopPropagation(); if (confirm(`Delete preset "${p.name}"?`)) send({ cmd: "delete", index: i }); }}>
                   <Icon name="trash" size={14} />
                 </button>

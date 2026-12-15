@@ -93,7 +93,15 @@ input { font: inherit; color: inherit; }
 .list { background: var(--panel); border-radius: var(--r); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .list-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 18px 10px 20px; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--mute); }
 .list-body { flex: 1; overflow: auto; padding: 0 10px 12px; }
-.group { padding: 14px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+.group { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 6px; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--mute); }
+.group .share { opacity: 0; width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: var(--dim); transition: opacity .15s; }
+.group:hover .share { opacity: 1; }
+.group .share:hover { background: var(--hover); color: var(--acc2); }
+.head-btns { display: flex; gap: 2px; }
+.list-msg { margin: 0 14px 10px; padding: 9px 12px; border-radius: 10px; background: #7765ff1f; color: var(--acc2); font-size: 12.5px; }
+.item .save-edit { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--acc); color: #fff; font-size: 12px; font-weight: 600; box-shadow: 0 4px 14px #7765ff50; }
+.item .save-edit:hover { background: var(--acc2); }
+.field.code { resize: none; height: auto; padding: 10px 14px; font: 11.5px "Cascadia Mono", Consolas, monospace; word-break: break-all; }
 .group.cur { color: var(--acc2); }
 .item { position: relative; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 12px; border-radius: 12px; color: var(--dim); font-size: 14.5px; cursor: pointer; transition: color .15s, background .15s; }
 .item:hover { color: var(--text); background: #1c1c24; }

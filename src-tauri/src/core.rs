@@ -50,6 +50,35 @@ fn join(v: &Vals) -> String {
         .join(",")
 }
 
+const SHARE_PREFIX: &str = "raven1:";
+
+/// One-line share code for presets: prefix + base64url of `cat|name|vals` lines.
+pub fn encode(presets: &[&Preset]) -> String {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let body: Vec<String> = presets.iter().map(|p| format!("{}|{}|{}", p.cat, p.name, join(&p.vals))).collect();
+    format!("{SHARE_PREFIX}{}", URL_SAFE_NO_PAD.encode(body.join("\n")))
+}
+
+/// Parses a share code from someone else, so every field is bounded and sanitised.
+pub fn decode(code: &str) -> Option<Vec<Preset>> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let body: String = code.trim().strip_prefix(SHARE_PREFIX)?.split_whitespace().collect();
+    let text = String::from_utf8(URL_SAFE_NO_PAD.decode(body.trim_end_matches('=')).ok()?).ok()?;
+    let clean = |s: &str, max: usize| s.chars().filter(|c| !c.is_control() && *c != '|').take(max).collect::<String>().trim().to_string();
+    let out: Vec<Preset> = text
+        .lines()
+        .take(100)
+        .filter_map(|line| {
+            let f: Vec<&str> = line.splitn(3, '|').collect();
+            let [cat, name, vals] = f[..] else { return None };
+            let (cat, name) = (clean(cat, 30), clean(name, 40));
+            let vals = split(vals).map(|x| if x.is_finite() { x.clamp(-1.0, 1.0) } else { 0.0 });
+            (!cat.is_empty() && !name.is_empty()).then_some(Preset { cat, name, vals })
+        })
+        .collect();
+    (!out.is_empty()).then_some(out)
+}
+
 fn split(s: &str) -> Vals {
     let mut v = [0.0; N];
     for (i, p) in s.split(',').take(N).enumerate() {
@@ -211,6 +240,31 @@ impl Core {
         if self.xh.pos == "custom" { (self.xh.x as i32, self.xh.y as i32) } else { (w / 2, h / 2) }
     }
 
+    /// Replaces the preset with the same game and name, or adds it at the end of its game group.
+    fn upsert(&mut self, p: Preset) -> usize {
+        if let Some(at) = self.presets.iter().position(|x| x.cat == p.cat && x.name == p.name) {
+            self.presets[at].vals = p.vals;
+            return at;
+        }
+        let at = self.presets.iter().rposition(|x| x.cat == p.cat).map_or(self.presets.len(), |x| x + 1);
+        if self.selected >= at as i64 { self.selected += 1; }
+        self.presets.insert(at, p);
+        at
+    }
+
+    pub fn export(&self, cat: &str) -> String {
+        encode(&self.presets.iter().filter(|p| p.cat == cat).collect::<Vec<_>>())
+    }
+
+    /// Returns how many presets were added or replaced.
+    pub fn import(&mut self, code: &str) -> Option<usize> {
+        let presets = decode(code)?;
+        let n = presets.len();
+        for p in presets { self.upsert(p); }
+        self.save();
+        Some(n)
+    }
+
     pub fn smooth_capable(&self) -> bool {
         self.gpu.as_deref().is_some_and(crate::nv::capable)
     }
@@ -266,16 +320,8 @@ impl Core {
                 let name = s("name");
                 if name.is_empty() { return false; }
                 let cat = Some(s("cat")).filter(|c| !c.is_empty()).unwrap_or("General".into());
-                let at = match self.presets.iter().position(|p| p.cat == cat && p.name == name) {
-                    Some(at) => at,
-                    None => {
-                        let at = self.presets.iter().rposition(|p| p.cat == cat).map_or(self.presets.len(), |x| x + 1);
-                        self.presets.insert(at, Preset { cat, name, vals: self.vals });
-                        at
-                    }
-                };
-                self.presets[at].vals = self.vals;
-                self.selected = at as i64;
+                let vals = self.vals;
+                self.selected = self.upsert(Preset { cat, name, vals }) as i64;
                 self.save();
             }
             "delete" => {
@@ -396,6 +442,24 @@ pub fn latest_roblox() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn share_codes_round_trip_and_reject_junk() {
+        let a = Preset { cat: "ARMO".into(), name: "Night Max".into(), vals: p(&[(2, 0.6), (5, -1.0), (13, 1.0), (14, 0.4)]) };
+        let b = Preset { cat: "ARMO".into(), name: "Day".into(), vals: p(&[(1, 0.1)]) };
+        let code = encode(&[&a, &b]);
+        assert!(!code.contains(['\n', ' ', '+', '/', '=']));
+        let back = decode(&format!("  {}\n{} ", &code[..20], &code[20..])).expect("wrapped code still decodes");
+        assert_eq!(back.len(), 2);
+        assert_eq!((back[0].cat.as_str(), back[0].name.as_str(), back[0].vals), ("ARMO", "Night Max", a.vals));
+
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+        let evil = format!("{SHARE_PREFIX}{}", URL_SAFE_NO_PAD.encode("G|x|NaN,9,-9\n|empty|0\nno fields"));
+        let v = decode(&evil).expect("one valid line");
+        assert_eq!(v.len(), 1);
+        assert_eq!(&v[0].vals[..3], &[0.0, 1.0, -1.0]);
+        assert!(decode("hello").is_none() && decode("raven1:!!!").is_none());
+    }
 
     #[test]
     fn number_format_matches_legacy() {

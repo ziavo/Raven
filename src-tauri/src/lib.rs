@@ -149,6 +149,19 @@ async fn thumbs(items: Vec<Xh>) -> Vec<String> {
     items.iter().map(crosshair::png_data_url).collect()
 }
 
+#[tauri::command]
+fn export_presets(cat: String) -> String {
+    core().export(&cat)
+}
+
+/// Number of presets added or replaced, or None if the code isn't valid.
+#[tauri::command]
+fn import_presets(app: AppHandle, code: String) -> Option<usize> {
+    let n = core().import(&code);
+    push(&app);
+    n
+}
+
 // ---------- hotkeys ----------
 
 fn hotkeys() -> Vec<(Shortcut, u32, String)> {
@@ -203,7 +216,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![api, thumbs])
+        .invoke_handler(tauri::generate_handler![api, thumbs, export_presets, import_presets])
         .setup(move |app| {
             let handle = app.handle().clone();
             {

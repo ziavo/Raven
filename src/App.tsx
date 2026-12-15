@@ -117,9 +117,9 @@ export default function App() {
             <b>Raven</b>
             {upd.update
               ? <button className="link" onClick={() => setLaterFor(null)}>v{upd.update.version} available</button>
-              : <small>v{version} · closes to tray</small>}
+              : <small>Version {version}</small>}
           </div>
-          <button className="icon-btn" title="Quit Raven" onClick={() => send({ cmd: "quit" })}><Icon name="power" size={16} /></button>
+          <button className="icon-btn" title="Quit Raven. Closing the window keeps it running in the tray" onClick={() => send({ cmd: "quit" })}><Icon name="power" size={16} /></button>
         </div>
       </aside>
 

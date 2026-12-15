@@ -44,3 +44,5 @@ export async function send(msg: Msg) {
 }
 
 export const thumbs = (items: Partial<Xh>[]) => invoke<string[]>("thumbs", { items });
+export const exportPresets = (cat: string) => invoke<string>("export_presets", { cat });
+export const importPresets = (code: string) => invoke<number | null>("import_presets", { code });
