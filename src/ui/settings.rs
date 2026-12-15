@@ -21,6 +21,7 @@ const HOTKEYS: &[(&str, &str)] = &[
     ("Switch game", "Ctrl Alt PgUp / PgDn"),
     ("Gamma up / down", "Ctrl Alt ↑ / ↓"),
     ("Crosshair on/off", "Ctrl Alt C"),
+    ("Panic: filter off, screen back to normal", "Ctrl Alt 0"),
 ];
 
 struct Page {
@@ -200,8 +201,16 @@ fn startup(s: &Value, window: &mut Window, cx: &mut App) -> Div {
     let hidden = s["startHidden"] == true;
     let t1 = toggle("st-auto", auto, false, |on, _, _| backend::cmd(json!({"cmd": "autostart", "on": on})), window, cx);
     let t2 = toggle("st-hidden", hidden, !auto, |on, _, _| backend::cmd(json!({"cmd": "starthidden", "on": on})), window, cx);
-    panel("st-startup", "Startup", Some("power"), None, window, cx).child(
+    let keep = toggle("st-keep", s["keepRunning"] == true, false, |on, _, _| backend::cmd(json!({"cmd": "keeprunning", "on": on})), window, cx);
+    let cap = toggle("st-capture", s["hideCapture"] != false, false, |on, _, _| backend::cmd(json!({"cmd": "hidecapture", "on": on})), window, cx);
+    let toast = toggle("st-toast", s["toast"] != false, false, |on, _, _| backend::cmd(json!({"cmd": "toast", "on": on})), window, cx);
+    let fade = toggle("st-fade", s["fade"] != false, false, |on, _, _| backend::cmd(json!({"cmd": "fade", "on": on})), window, cx);
+    panel("st-startup", "General", Some("power"), None, window, cx).child(
         rows(cx)
+            .child(kit::row("st-capture", "Hide crosshair from recordings", Some("OBS, screenshots and screen shares won't show your crosshair. Off: they capture it".into()), false, false, window, cx).child(ctl(false).child(cap)))
+            .child(kit::row("st-fade", "Fade between presets", Some("Blends the screen into the new look over a split second instead of snapping".into()), false, false, window, cx).child(ctl(false).child(fade)))
+            .child(kit::row("st-toast", "Hotkey messages", Some("Shows a small message on screen when you use a hotkey in game".into()), false, false, window, cx).child(ctl(false).child(toast)))
+            .child(kit::row("st-keep", "Keep running when closed", Some("The X button hides Raven to the tray so your filter, crosshair and hotkeys keep working. Off: the X quits Raven".into()), false, false, window, cx).child(ctl(false).child(keep)))
             .child(kit::row("st-auto", "Start with Windows", Some("Raven opens when you sign in, so your filter and crosshair are ready".into()), false, false, window, cx).child(ctl(false).child(t1)))
             .child(kit::row("st-hidden", "Start hidden in the tray", Some("When Windows starts Raven, skip the window".into()), !auto, true, window, cx).child(ctl(!auto).child(t2))),
     )
@@ -214,7 +223,10 @@ struct SystemTime {
     month: u16,
     dow: u16,
     day: u16,
-    rest: [u16; 4],
+    hour: u16,
+    minute: u16,
+    second: u16,
+    ms: u16,
 }
 
 #[link(name = "kernel32")]
@@ -227,6 +239,13 @@ fn local_date() -> String {
     let mut t = SystemTime::default();
     unsafe { GetLocalTime(&mut t) };
     format!("{:04}-{:02}-{:02}", t.year, t.month, t.day)
+}
+
+/// Local date and time as YYYY-MM-DD HH-MM-SS, safe in a file name.
+pub(super) fn local_stamp() -> String {
+    let mut t = SystemTime::default();
+    unsafe { GetLocalTime(&mut t) };
+    format!("{:04}-{:02}-{:02} {:02}-{:02}-{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second)
 }
 
 /// Applies a backup's "ui" block. Also reads 1.x backups, which kept the theme as a JSON string.
@@ -372,7 +391,7 @@ pub fn hits(_: &Value, out: &mut Vec<Hit>) {
     let list: &[(&str, &str, &'static str)] = &[
         ("Themes", "st-theme", "appearance"), ("Accent colour", "st-accent", "appearance"), ("Background", "st-bg", "appearance"),
         ("Interface size", "st-scale", "appearance"), ("Animations", "st-motion", "appearance"),
-        ("Start with Windows", "st-auto", "startup"), ("Start hidden in the tray", "st-hidden", "startup"),
+        ("Hide crosshair from recordings", "st-capture", "startup"), ("Fade between presets", "st-fade", "startup"), ("Hotkey messages", "st-toast", "startup"), ("Keep running when closed", "st-keep", "startup"), ("Start with Windows", "st-auto", "startup"), ("Start hidden in the tray", "st-hidden", "startup"),
         ("Save a backup", "st-export", "backup"), ("Restore a backup", "st-import", "backup"),
     ];
     for &(label, target, item) in list {

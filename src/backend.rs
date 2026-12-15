@@ -5,7 +5,7 @@ use crate::crosshair::{self, Overlay, Scene};
 use crate::{gamma, nv, win};
 use serde_json::Value;
 use std::cell::{OnceCell, RefCell};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, Once, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,10 @@ pub enum Msg {
     Redraw,
     /// Re-assert the overlay's topmost position (games can cover it).
     OnTop,
+    /// Show a hotkey message.
+    Toast(String),
+    /// Hide the message if it is still the one with this number.
+    ToastHide(u64),
     /// Bring the main window back (tray, second instance).
     Show,
     Quit,
@@ -141,12 +145,78 @@ pub fn cmd(msg: Value) {
             win::run_elevated("--unlock");
             post(Msg::Changed);
         }),
+        "restart" => {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("shutdown").args(["/r", "/t", "15", "/c", "Raven: restarting to finish unlocking the gamma range"]).creation_flags(0x0800_0000).spawn();
+        }
         "quit" => post(Msg::Quit),
+        "select" | "active" => faded(|c| { c.api(&msg); }),
         _ => {
+            cancel_fade(); // an instant change (slider drag) cancels a running fade
             if core().api(&msg) { redraw_now(); }
         }
     }
+    save_if_dirty();
     post(Msg::Changed);
+}
+
+// ---------- preset fade ----------
+
+/// While set, Core::apply does nothing: the caller is changing state and will write the screen itself.
+pub static HOLD: AtomicBool = AtomicBool::new(false);
+static FADE_GEN: AtomicU64 = AtomicU64::new(0);
+static FADING: AtomicBool = AtomicBool::new(false);
+const FADE_STEPS: u32 = 9;
+const FADE_STEP_MS: u64 = 17;
+
+pub fn lerp_vals(a: &gamma::Vals, b: &gamma::Vals, t: f64) -> gamma::Vals {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * t)
+}
+
+fn on_screen(c: &Core) -> gamma::Vals {
+    if c.active { c.vals } else { [0.0; 15] }
+}
+
+fn cancel_fade() {
+    FADE_GEN.fetch_add(1, Ordering::AcqRel);
+    FADING.store(false, Ordering::Release);
+}
+
+/// Runs a state change that picks a new look (preset, on/off) and blends the screen over ~150 ms.
+/// Core ends up exactly as without the fade: the last step is a normal Core::apply.
+fn faded(change: impl FnOnce(&mut Core)) {
+    let mut c = core();
+    if !c.fade {
+        change(&mut c);
+        return;
+    }
+    let from = on_screen(&c);
+    HOLD.store(true, Ordering::Relaxed);
+    change(&mut c);
+    HOLD.store(false, Ordering::Relaxed);
+    let to = on_screen(&c);
+    let id = FADE_GEN.fetch_add(1, Ordering::AcqRel) + 1;
+    if from == to {
+        FADING.store(false, Ordering::Release);
+        c.apply();
+        return;
+    }
+    FADING.store(true, Ordering::Release);
+    drop(c);
+    std::thread::spawn(move || {
+        for k in 1..FADE_STEPS {
+            if FADE_GEN.load(Ordering::Acquire) != id { return; }
+            gamma::apply(&lerp_vals(&from, &to, k as f64 / FADE_STEPS as f64));
+            std::thread::sleep(Duration::from_millis(FADE_STEP_MS));
+        }
+        let mut c = core();
+        if FADE_GEN.load(Ordering::Acquire) == id {
+            c.apply();
+            FADING.store(false, Ordering::Release);
+        }
+        drop(c);
+        post(Msg::Changed);
+    });
 }
 
 pub fn in_background(f: impl FnOnce() + Send + 'static) {
@@ -206,19 +276,55 @@ fn watch_roblox() {
 
 /// Hotkey ids: 1 filter, 2/3 gamma up/down, 4/5 previous/next game, 6 crosshair, 11..19 preset 1..9.
 pub fn on_hotkey(id: u32) {
+    let change = move |c: &mut Core| match id {
+        1 => { let on = !c.active; c.set_active(on) }
+        2 => c.nudge_gamma(0.1),
+        3 => c.nudge_gamma(-0.1),
+        4 | 5 => { c.cycle_cat(if id == 4 { -1 } else { 1 }); if !c.active { c.set_active(true) } }
+        6 => { c.xh.on = !c.xh.on; c.dirty = true; }
+        7 => c.set_active(false),
+        11..=19 => { c.select_in_cat((id - 11) as usize); if !c.active { c.set_active(true) } }
+        _ => {}
+    };
+    if matches!(id, 1 | 4 | 5 | 7 | 11..=19) {
+        faded(change);
+    } else {
+        if matches!(id, 2 | 3) { cancel_fade(); }
+        change(&mut core());
+    }
+    save_if_dirty();
+    if id == 6 { post(Msg::Redraw); }
+    hotkey_toast(id);
+    post(Msg::Changed);
+}
+
+/// Tells the person what the hotkey just did, from the state it left behind.
+fn hotkey_toast(id: u32) {
+    let text = {
+        let c = core();
+        if !c.toast { return; }
+        match id {
+            1 | 7 => if c.active { "Night · filter on".to_string() } else { "Filter off".to_string() },
+            2 | 3 => format!("Gamma {:+.2}", c.vals[3]).trim_end_matches('0').trim_end_matches('.').to_string(),
+            6 => format!("Crosshair {}", if c.xh.on { "on" } else { "off" }),
+            4 | 5 | 11..=19 => match usize::try_from(c.selected).ok().and_then(|i| c.presets.get(i)) {
+                Some(p) => p.name.clone(),
+                None => return,
+            },
+            _ => return,
+        }
+    };
+    post(Msg::Toast(text));
+}
+
+/// Tray menu: selects preset `i` and turns the filter on.
+pub fn pick_preset(i: usize) {
     {
         let mut c = core();
-        match id {
-            1 => { let on = !c.active; c.set_active(on) }
-            2 => c.nudge_gamma(0.1),
-            3 => c.nudge_gamma(-0.1),
-            4 | 5 => { c.cycle_cat(if id == 4 { -1 } else { 1 }); if !c.active { c.set_active(true) } }
-            6 => { c.xh.on = !c.xh.on; c.dirty = true; }
-            11..=19 => { c.select_in_cat((id - 11) as usize); if !c.active { c.set_active(true) } }
-            _ => {}
-        }
+        c.select(i as i64);
+        if !c.active { c.set_active(true) }
     }
-    if id == 6 { post(Msg::Redraw); }
+    save_if_dirty();
     post(Msg::Changed);
 }
 
@@ -250,20 +356,20 @@ pub fn start() {
     }
     in_background(watch_roblox);
 
-    // Games reset the gamma ramp, so re-apply it; also persist and keep the overlay on top.
+    // Windows has no event for gamma changes. Games and drivers reset it when focus or the display mode changes,
+    // so re-apply right after those events instead of on a timer.
+    crate::win::hdr_refresh();
+    crate::win::watch_screen(screen_changed);
+    // Safety net for resets that send no event: a 10 second read-back that only writes when the ramp changed.
     std::thread::spawn(|| loop {
-        std::thread::sleep(Duration::from_secs(2));
-        let xh_on = {
-            let mut c = core();
-            if c.active { c.apply(); }
-            if c.dirty { c.save(); }
-            c.xh.on
-        };
-        if xh_on { post(Msg::OnTop); }
+        std::thread::sleep(Duration::from_secs(10));
+        let mut c = core();
+        if c.active && c.ok && !FADING.load(Ordering::Acquire) && gamma::drifted(&c.vals) { c.apply(); }
     });
 }
 
 pub fn shutdown() {
+    cancel_fade();
     let mut c = core();
     c.save();
     gamma::restore();
@@ -294,4 +400,49 @@ pub fn restore_backup(text: &str) -> Result<Value, String> {
     redraw_now();
     post(Msg::Changed);
     Ok(ui)
+}
+
+static SETTLING: AtomicBool = AtomicBool::new(false);
+
+/// A game usually resets the ramp a moment after it gets focus, so re-apply twice: soon, and once it has settled.
+fn screen_changed() {
+    if SETTLING.swap(true, Ordering::AcqRel) { return; }
+    std::thread::spawn(|| {
+        for wait in [300, 1500] {
+            std::thread::sleep(Duration::from_millis(wait));
+            let hdr = crate::win::hdr_cached();
+            crate::win::hdr_refresh();
+            if hdr != crate::win::hdr_cached() { post(Msg::Changed); }
+            let xh_on = {
+                let mut c = core();
+                if c.active && !FADING.load(Ordering::Acquire) { c.apply(); }
+                c.xh.on
+            };
+            if xh_on { post(Msg::OnTop); }
+        }
+        SETTLING.store(false, Ordering::Release);
+    });
+}
+
+/// Settings are written when they change, so nothing needs a timer to persist them.
+fn save_if_dirty() {
+    let mut c = core();
+    if c.dirty { c.save(); }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lerp_vals;
+
+    #[test]
+    fn lerp_ends_and_middle() {
+        let a = [0.0; 15];
+        let mut b = [0.0; 15];
+        b[3] = 0.5;
+        b[14] = -1.0;
+        assert_eq!(lerp_vals(&a, &b, 0.0), a);
+        assert_eq!(lerp_vals(&a, &b, 1.0), b);
+        let m = lerp_vals(&a, &b, 0.5);
+        assert!((m[3] - 0.25).abs() < 1e-12 && (m[14] + 0.5).abs() < 1e-12);
+    }
 }

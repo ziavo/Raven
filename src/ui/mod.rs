@@ -37,6 +37,7 @@ impl Store {
     pub fn refresh(cx: &mut App) {
         let s = backend::core().state();
         cx.set_global(Store { s });
+        crate::platform::refresh_tray();
         cx.refresh_windows();
     }
 }
@@ -97,7 +98,7 @@ pub const CATS: &[Cat] = &[
     Cat {
         id: "settings", name: "Settings", icon: "cog", items: &[
             ("appearance", "Appearance", "sun", "Themes, colours and interface size."),
-            ("startup", "Startup", "power", "How Raven starts with Windows."),
+            ("startup", "General", "power", "How Raven starts, closes and shows."),
             ("backup", "Backup", "bookmark", "Save everything to one file, or restore it on another PC."),
             ("hotkeys", "Hotkeys", "key", "Global shortcuts that work in game."),
             ("updates", "Updates", "download", "Version and updates."),
@@ -608,7 +609,13 @@ pub fn open_main(cx: &mut App) {
             window_min_size: Some(gpui::size(px(1040.), px(640.))),
             ..Default::default()
         },
-        |window, cx| cx.new(|cx| Raven::new(window, cx)),
+        |window, cx| {
+            window.on_window_should_close(cx, |_, _| {
+                if std::env::var("RAVEN_UI_ONLY").is_err() && !backend::core().keep_running { backend::post(Msg::Quit); }
+                true
+            });
+            cx.new(|cx| Raven::new(window, cx))
+        },
     )
     .detach();
 }
@@ -643,6 +650,8 @@ pub fn run() {
                     Msg::Changed => Store::refresh(cx),
                     Msg::Redraw => backend::redraw_now(),
                     Msg::OnTop => backend::keep_overlay_on_top(),
+                    Msg::Toast(t) => crate::toast::show(&t),
+                    Msg::ToastHide(n) => crate::toast::hide(n),
                     Msg::Show => open_main(cx),
                     Msg::Quit => {
                         backend::shutdown();

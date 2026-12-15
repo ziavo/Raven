@@ -171,6 +171,10 @@ pub fn encode_crosshair(x: &Xh, name: &str) -> String {
         b.extend([l.anim.kind as u8, byte(l.anim.speed, 50.0), byte(l.anim.amount, 100.0)]);
     }
     push_text(&mut b, name.trim(), 24);
+    // Only custom names are carried: a layer still called "Lines" or "Dot" costs one byte.
+    for l in x.layers.iter().filter(|l| l.kind != Shape::Image).take(MAX_LAYERS) {
+        push_text(&mut b, if l.name == Layer::new(l.kind, 0, "#000000").name { "" } else { &l.name }, 24);
+    }
     to_code(b)
 }
 
@@ -213,6 +217,11 @@ pub fn decode_crosshair(code: &str) -> Option<(Xh, Option<String>, usize)> {
         x.layers.push(l);
     }
     let name = Some(r.text(24)?).filter(|n| !n.trim().is_empty());
+    for l in x.layers.iter_mut() {
+        if r.0.is_empty() { break; }
+        let n = r.text(24)?;
+        if !n.is_empty() { l.name = n; }
+    }
     x.normalize();
     Some((x, name, dropped))
 }
@@ -269,7 +278,8 @@ mod tests {
         let (back, name, dropped) = decode_crosshair(&code).expect("decodes");
         assert_eq!(name.as_deref(), Some("Cyan Box"));
         assert_eq!((back.layers.len(), dropped), (3, 1));
-        assert!(code.split('-').count() <= 30, "{code}");
+        assert!(code.split('-').count() <= 34, "{code}");
+        assert_eq!(back.layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>(), x.layers.iter().filter(|l| l.kind != Shape::Image).map(|l| l.name.clone()).collect::<Vec<_>>());
     }
 
     #[test]

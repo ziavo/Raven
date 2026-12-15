@@ -32,6 +32,10 @@ pub struct Core {
     pub latency_on: bool,
     pub vibrance: bool,
     pub start_hidden: bool,
+    pub keep_running: bool,
+    pub hide_capture: bool,
+    pub toast: bool,
+    pub fade: bool,
     pub roblox_seen: Option<String>,
     pub gpu: Option<String>,
 }
@@ -90,7 +94,7 @@ impl Core {
         let mut c = Core {
             vals: [0.0; N], presets: vec![], selected: -1, active: true, ok: true, status: String::new(), dirty: false,
             xh: Xh::default(), xh_history: History::default(), xh_error: String::new(), saved: vec![], hotkey_fails: vec![], smooth_want: false, smooth_on: false,
-            smooth_error: String::new(), latency_want: false, latency_on: false, start_hidden: false,
+            smooth_error: String::new(), latency_want: false, latency_on: false, start_hidden: false, keep_running: false, hide_capture: true, toast: true, fade: true,
             vibrance: gpu.is_some() && crate::nv::vibrance_supported(), roblox_seen: None, gpu,
         };
         match fs::read_to_string(dir().join("settings.txt")) {
@@ -107,6 +111,10 @@ impl Core {
                         "@smooth" => c.smooth_want = f[1] == "1",
                         "@latency" => c.latency_want = f[1] == "1",
                         "@starthidden" => c.start_hidden = f[1] == "1",
+                        "@keeprunning" => c.keep_running = f[1] == "1",
+                        "@hidecapture" => { c.hide_capture = f[1] != "0"; crate::crosshair::HIDE_CAPTURE.store(c.hide_capture, std::sync::atomic::Ordering::Relaxed); }
+                        "@fade" => c.fade = f[1] != "0",
+                        "@toast" => c.toast = f[1] != "0",
                         "@xhair" => c.xh = serde_json::from_str(&f[1..].join("|")).unwrap_or_default(), // reads the 1.x flat format too
                         "@xhsaved" => c.saved = serde_json::from_str(&f[1..].join("|")).unwrap_or_default(),
                         _ => {
@@ -147,6 +155,10 @@ impl Core {
             format!("@smooth|{}", self.smooth_want as u8),
             format!("@latency|{}", self.latency_want as u8),
             format!("@starthidden|{}", self.start_hidden as u8),
+            format!("@keeprunning|{}", self.keep_running as u8),
+            format!("@hidecapture|{}", self.hide_capture as u8),
+            format!("@toast|{}", self.toast as u8),
+            format!("@fade|{}", self.fade as u8),
             format!("@xhair|{}", serde_json::to_string(&self.xh).unwrap_or_default()),
             format!("@xhsaved|{}", serde_json::to_string(&self.saved).unwrap_or_default()),
         ];
@@ -156,6 +168,7 @@ impl Core {
     }
 
     pub fn apply(&mut self) {
+        if crate::backend::HOLD.load(std::sync::atomic::Ordering::Relaxed) { return; }
         if self.vibrance { crate::nv::set_vibrance(if self.active { self.vals[14] } else { 0.0 }); }
         if !self.active {
             gamma::restore();
@@ -165,7 +178,7 @@ impl Core {
         }
         let (n, total) = gamma::apply(&self.vals);
         self.ok = n == total;
-        self.status = if self.ok { format!("Active · {n} {}", if n == 1 { "display" } else { "displays" }) } else { "Windows blocked this curve. Unlock full range or tone it down".into() };
+        self.status = if self.ok { format!("Active · {n} {}", if n == 1 { "display" } else { "displays" }) } else if gamma::unlocked() { "Windows still blocks this curve. Restart your PC to finish unlocking".into() } else { "Windows blocked this curve. Unlock full range below, or tone it down".into() };
     }
 
     pub fn set_active(&mut self, on: bool) {
@@ -433,8 +446,8 @@ impl Core {
             "smooth": {"capable": capable, "on": self.smooth_on, "note": note, "error": !self.smooth_error.is_empty(),
                        "exe": self.roblox_seen.clone().unwrap_or_else(latest_roblox)},
             "latency": {"capable": self.gpu.is_some(), "on": self.latency_on},
-            "vibrance": self.vibrance,
-            "autostart": autostart(), "startHidden": self.start_hidden,
+            "vibrance": self.vibrance, "hdr": crate::win::hdr_cached(),
+            "autostart": autostart(), "startHidden": self.start_hidden, "keepRunning": self.keep_running, "hideCapture": self.hide_capture, "toast": self.toast, "fade": self.fade,
             "screen": {"w": w, "h": h},
         })
     }
@@ -460,7 +473,7 @@ impl Core {
                 self.apply();
             }
             "active" => self.set_active(d["on"].as_bool().unwrap_or(false)),
-            "select" => self.select(i("index")),
+            "select" => { self.select(i("index")); if !self.active { self.set_active(true) } }
             "save" => {
                 let name = s("name");
                 if name.is_empty() { return false; }
@@ -528,6 +541,10 @@ impl Core {
             "flag" => set_flag(&s("id"), d["on"].as_bool().unwrap_or(false)),
             "autostart" => set_autostart(d["on"].as_bool().unwrap_or(false)),
             "starthidden" => { self.start_hidden = d["on"].as_bool().unwrap_or(false); self.save(); }
+            "keeprunning" => { self.keep_running = d["on"].as_bool().unwrap_or(false); self.save(); }
+            "toast" => { self.toast = d["on"].as_bool().unwrap_or(true); self.save(); return true; }
+            "hidecapture" => { self.hide_capture = d["on"].as_bool().unwrap_or(true); crate::crosshair::HIDE_CAPTURE.store(self.hide_capture, std::sync::atomic::Ordering::Relaxed); self.save(); return true; }
+            "fade" => { self.fade = d["on"].as_bool().unwrap_or(true); self.save(); }
             _ => {}
         }
         false

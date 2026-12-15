@@ -30,14 +30,18 @@ pub fn map(x: f64, v: &Vals, ch: usize) -> f64 {
     clamp(x * gain)
 }
 
-/// Sets the ramp on every attached display. Returns (displays set, displays attached).
-pub fn apply(v: &Vals) -> (usize, usize) {
+fn ramp(v: &Vals) -> [u16; 768] {
     let mut ramp = [0u16; 768];
     for ch in 0..3 {
         for i in 0..256 {
             ramp[ch * 256 + i] = (map(i as f64 / 255.0, v, ch) * 65535.0).round() as u16;
         }
     }
+    ramp
+}
+
+/// Runs `f` on a device context for every attached display and counts the ones where it returns true.
+fn each_display(mut f: impl FnMut(HANDLE) -> bool) -> (usize, usize) {
     let (mut ok, mut total) = (0, 0);
     let mut i = 0;
     loop {
@@ -56,13 +60,29 @@ pub fn apply(v: &Vals) -> (usize, usize) {
             if dc.is_null() {
                 continue;
             }
-            if SetDeviceGammaRamp(dc, ramp.as_ptr() as *const _) != 0 {
+            if f(dc) {
                 ok += 1;
             }
             DeleteDC(dc);
         }
     }
     (ok, total)
+}
+
+/// Sets the ramp on every attached display. Returns (displays set, displays attached).
+pub fn apply(v: &Vals) -> (usize, usize) {
+    let ramp = ramp(v);
+    each_display(|dc| unsafe { SetDeviceGammaRamp(dc, ramp.as_ptr() as *const _) != 0 })
+}
+
+/// True when any display's ramp no longer matches `v`. Drivers round, so small differences don't count.
+pub fn drifted(v: &Vals) -> bool {
+    let want = ramp(v);
+    let (same, total) = each_display(|dc| {
+        let mut got = [0u16; 768];
+        unsafe { GetDeviceGammaRamp(dc, got.as_mut_ptr() as *mut _) != 0 && got.iter().zip(&want).all(|(a, b)| a.abs_diff(*b) <= 700) }
+    });
+    same < total
 }
 
 // ponytail: restores a linear ramp, not an ICC-calibrated one; signing out restores calibration if you use one

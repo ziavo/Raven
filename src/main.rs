@@ -8,6 +8,7 @@ mod gamma;
 mod nv;
 mod platform;
 mod share;
+mod toast;
 mod ui;
 mod updater;
 mod win;

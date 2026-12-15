@@ -45,6 +45,7 @@ unsafe extern "system" {
     pub fn CreateDCW(driver: *const u16, device: *const u16, port: *const u16, mode: *const c_void) -> HANDLE;
     pub fn DeleteDC(dc: HANDLE) -> i32;
     pub fn SetDeviceGammaRamp(dc: HANDLE, ramp: *const c_void) -> i32;
+    pub fn GetDeviceGammaRamp(dc: HANDLE, ramp: *mut c_void) -> i32;
 }
 
 #[link(name = "advapi32")]
@@ -128,4 +129,64 @@ pub fn run_elevated(args: &str) -> Option<i32> {
         CloseHandle(info.hProcess);
         Some(code as i32)
     }
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn SetWinEventHook(min: u32, max: u32, module: HANDLE, proc_: unsafe extern "system" fn(HANDLE, u32, HANDLE, i32, i32, u32, u32), pid: u32, tid: u32, flags: u32) -> HANDLE;
+    fn GetMessageW(msg: *mut [usize; 6], hwnd: HANDLE, min: u32, max: u32) -> i32;
+    fn DispatchMessageW(msg: *const [usize; 6]) -> isize;
+}
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn GetDisplayConfigBufferSizes(flags: u32, paths: *mut u32, modes: *mut u32) -> i32;
+    fn QueryDisplayConfig(flags: u32, paths: *mut u32, path_buf: *mut [u32; 18], modes: *mut u32, mode_buf: *mut [u64; 8], topology: *mut c_void) -> i32;
+    fn DisplayConfigGetDeviceInfo(header: *mut u32) -> i32;
+}
+
+static HDR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// True if Windows HDR (advanced color) is on for any active display. Asks Windows each call; see `hdr_cached`.
+pub fn hdr_on() -> bool {
+    unsafe {
+        let (mut np, mut nm) = (0u32, 0u32);
+        // QDC_ONLY_ACTIVE_PATHS
+        if GetDisplayConfigBufferSizes(2, &mut np, &mut nm) != 0 { return false; }
+        let mut paths = vec![[0u32; 18]; np as usize];
+        let mut modes = vec![[0u64; 8]; nm as usize];
+        if QueryDisplayConfig(2, &mut np, paths.as_mut_ptr(), &mut nm, modes.as_mut_ptr(), null_mut()) != 0 { return false; }
+        paths.iter().take(np as usize).any(|p| {
+            // DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO: header (type, size, adapter LUID, id), then a bit field. Target LUID and id sit at words 5..8 of the path.
+            let mut q = [9u32, 32, p[5], p[6], p[7], 0, 0, 0];
+            DisplayConfigGetDeviceInfo(q.as_mut_ptr()) == 0 && q[5] & 2 != 0
+        })
+    }
+}
+
+/// Re-reads HDR and remembers it. Call from display-change events, not per frame.
+pub fn hdr_refresh() {
+    HDR.store(hdr_on(), std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn hdr_cached() -> bool {
+    HDR.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static ON_SCREEN: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+unsafe extern "system" fn screen_event(_: HANDLE, _: u32, _: HANDLE, _: i32, _: i32, _: u32, _: u32) {
+    if let Some(f) = ON_SCREEN.get() { f() }
+}
+
+/// Calls `f` when the foreground window changes (alt-tab, a game starting or going fullscreen), the minimised window returns,
+/// or the desktop switches (lock, unlock, UAC). The thread sleeps in GetMessage between events.
+pub fn watch_screen(f: fn()) {
+    if ON_SCREEN.set(f).is_err() { return; }
+    std::thread::spawn(|| unsafe {
+        // EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_DESKTOPSWITCH; out of context, skip own process
+        for e in [0x3u32, 0x17, 0x20] { SetWinEventHook(e, e, null_mut(), screen_event, 0, 0, 0x2); }
+        let mut msg = [0usize; 6];
+        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 { DispatchMessageW(&msg); }
+    });
 }

@@ -191,7 +191,7 @@ fn ibtn(id: String, ic: &str, tip: &str, danger: bool, on_click: impl Fn(&mut Wi
         .tip(tip.to_string())
 }
 
-fn ghost(id: &str, ic: &str, label: &str, tip: &str, on: bool, click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, cx: &App) -> Stateful<Div> {
+pub(super) fn ghost(id: &str, ic: &str, label: &str, tip: &str, on: bool, click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static, cx: &App) -> Stateful<Div> {
     let p = Palette::get(cx);
     div()
         .id(ElementId::Name(format!("xg:{id}").into()))
@@ -599,6 +599,25 @@ impl Bar {
         }
     }
 
+    fn export_image(&mut self, cx: &mut Context<Self>) {
+        let (png, name) = {
+            let c = core();
+            let name = c.saved.iter().find(|s| s.cfg.design_eq(&c.xh)).map(|s| s.name.clone()).unwrap_or_default();
+            (crate::crosshair::png_scaled(&c.xh), name)
+        };
+        if png.is_empty() { return self.say("Nothing to save, all layers are hidden".into(), cx); }
+        let name: String = name.chars().filter(|ch| !r#"\/:*?"<>|"#.contains(*ch)).collect();
+        let name = if name.trim().is_empty() { "crosshair".to_string() } else { name.trim().to_string() };
+        let path = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("Downloads").join(format!("Raven crosshair {name} {}.png", super::settings::local_stamp()));
+        match std::fs::write(&path, png) {
+            Ok(()) => {
+                let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+                self.say("Saved the picture to Downloads".into(), cx);
+            }
+            Err(e) => self.say(format!("Couldn't save the picture: {e}"), cx),
+        }
+    }
+
     fn share(&mut self, images: bool, cx: &mut Context<Self>) {
         let code = {
             let c = core();
@@ -632,6 +651,7 @@ impl Render for Bar {
             .child(div().flex_1())
             .child(ghost("save", if self.saved { "check" } else { "bookmark" }, "Save", "Save to My crosshairs", true, toggle(Form::Save), cx))
             .child(ghost("share", "share", "Share", "Copy a share code", true, cx.listener(move |this, _, _, cx| this.share(images, cx)), cx))
+            .child(ghost("image", "image", "Image", "Save the crosshair as a PNG picture", true, cx.listener(|this, _, _, cx| this.export_image(cx)), cx))
             .child(ghost("import", "download", "Import", "Add a crosshair from a code", true, toggle(Form::Import), cx));
         let (input, label, click): (Entity<TextInput>, &str, Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>) = if self.form == Form::Save {
             (self.name.clone(), "Save", Box::new(cx.listener(|this, _, _, cx| this.save(cx))))

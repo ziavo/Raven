@@ -834,6 +834,23 @@ pub fn png(x: &Xh) -> (Vec<u8>, u32) {
     encode(&render(x))
 }
 
+/// PNG of the static crosshair scaled up by whole pixels to about 512 px a side, on a transparent background.
+/// Empty when nothing is visible.
+pub fn png_scaled(x: &Xh) -> Vec<u8> {
+    let img = render(x);
+    if !img.px.chunks_exact(4).any(|p| p[3] > 0) { return vec![]; }
+    let (side, k) = (img.side(), (512 / img.side()).max(1));
+    let out_side = side * k;
+    let mut px = Vec::with_capacity(out_side * out_side * 4);
+    for y in 0..out_side {
+        let row = &img.px[(y / k) * side * 4..(y / k + 1) * side * 4];
+        for p in row.chunks_exact(4) {
+            for _ in 0..k { px.extend_from_slice(p); }
+        }
+    }
+    png_bytes(out_side as u32, out_side as u32, &px)
+}
+
 /// Same, `t` seconds into its animations.
 #[allow(dead_code)] // for the Designer preview
 pub fn png_at(x: &Xh, t: f64) -> (Vec<u8>, u32) {
@@ -961,7 +978,11 @@ pub struct Overlay {
     surf: RefCell<Surface>,
     at: Cell<(i32, i32)>,
     visible: Cell<bool>,
+    capture: Cell<bool>,
 }
+
+/// Whether screen recorders (OBS, screenshots) are blocked from seeing the overlay.
+pub static HIDE_CAPTURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 impl Overlay {
     pub fn new() -> Overlay {
@@ -971,9 +992,8 @@ impl Overlay {
             RegisterClassW(&wc);
             // layered | click-through | toolwindow | topmost | noactivate
             let h = CreateWindowExW(0x80000 | 0x20 | 0x80 | 0x8 | 0x8000000, name.as_ptr(), name.as_ptr(), 0x80000000, 0, 0, 1, 1, null_mut(), null_mut(), null_mut(), null_mut());
-            SetWindowDisplayAffinity(h, 0x11);
             let mem = CreateCompatibleDC(null_mut());
-            Overlay { hwnd: h as isize, mem: mem as isize, surf: RefCell::new(Surface { dib: null_mut(), bits: null_mut(), side: 0 }), at: Cell::new((i32::MIN, 0)), visible: Cell::new(false) }
+            Overlay { capture: Cell::new(false), hwnd: h as isize, mem: mem as isize, surf: RefCell::new(Surface { dib: null_mut(), bits: null_mut(), side: 0 }), at: Cell::new((i32::MIN, 0)), visible: Cell::new(false) }
         }
     }
 
@@ -988,6 +1008,11 @@ impl Overlay {
         let pos = (cx - img.half as i32, cy - img.half as i32);
         let mut s = self.surf.borrow_mut();
         unsafe {
+            let hide = HIDE_CAPTURE.load(std::sync::atomic::Ordering::Relaxed);
+            if self.capture.get() != hide {
+                SetWindowDisplayAffinity(self.hwnd(), if hide { 0x11 } else { 0 });
+                self.capture.set(hide);
+            }
             if s.side != side {
                 let bmi = BITMAPINFOHEADER { size: 40, w: side, h: -side, planes: 1, bits: 32, compression: 0, image: 0, xppm: 0, yppm: 0, used: 0, important: 0 };
                 let mut bits: *mut c_void = null_mut();
@@ -1194,5 +1219,15 @@ mod tests {
         let a = render_at(&x, 0.1);
         assert_eq!(a.half, render(&x).half);
         assert!(a.px.chunks_exact(4).any(|p| p[0] == 255 && p[3] == 255));
+    }
+
+    #[test]
+    fn png_scaled_is_a_big_png() {
+        let mut x = Xh::default();
+        let b = png_scaled(&x);
+        assert_eq!(&b[..8], &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+        assert!(b.len() > 200);
+        x.layers[0].visible = false;
+        assert!(png_scaled(&x).is_empty());
     }
 }

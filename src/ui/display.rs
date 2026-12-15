@@ -252,17 +252,21 @@ impl Render for List {
             .items_center()
             .justify_between()
             .pt(u(18.))
-            .pb(u(10.))
+            .pb(u(6.))
             .pl(u(20.))
             .pr(u(18.))
-            .child(kit::label("Presets", cx))
-            .child(
-                div()
-                    .flex()
-                    .gap(u(2.))
-                    .child(kit::icon_btn("pr-import", if self.form == Form::Import { "x" } else { "download" }, "Import presets from a code", false, cx.listener(|this, _, w, cx| this.toggle(Form::Import, w, cx)), cx))
-                    .child(kit::icon_btn("pr-save", if self.form == Form::Save { "x" } else { "plus" }, "Save current settings as a preset", false, cx.listener(|this, _, w, cx| this.toggle(Form::Save, w, cx)), cx)),
-            );
+            .child(kit::label("Presets", cx));
+
+        let share_cat = cur_cat.clone().unwrap_or_else(|| "General".into());
+        let tools = div()
+            .flex()
+            .items_center()
+            .gap(u(2.))
+            .px(u(10.))
+            .pb(u(8.))
+            .child(super::layers::ghost("pr-save", if self.form == Form::Save { "x" } else { "bookmark" }, "Save", "Save the current settings as a preset", true, cx.listener(|this, _, w, cx| this.toggle(Form::Save, w, cx)), cx))
+            .child(super::layers::ghost("pr-share", "share", "Share", &format!("Copy a code for your {share_cat} presets"), true, cx.listener(move |this, _, _, cx| this.share(&share_cat, cx)), cx))
+            .child(super::layers::ghost("pr-import", if self.form == Form::Import { "x" } else { "download" }, "Import", "Add presets from a code", true, cx.listener(|this, _, w, cx| this.toggle(Form::Import, w, cx)), cx));
 
         let form = match self.form {
             Form::None => None,
@@ -448,6 +452,7 @@ impl Render for List {
             .flex()
             .flex_col()
             .child(head)
+            .child(tools)
             .when(!self.msg.is_empty(), |d| d.child(div().mx(u(14.)).mb(u(10.)).child(kit::msg("presets", self.msg.clone(), window, cx))))
             .children(form)
             .child(div().id("preset-body").flex_1().min_h_0().overflow_y_scroll().px(u(10.)).pb(u(12.)).children(body))
@@ -524,7 +529,36 @@ impl Render for Aside {
             div().flex().items_center().child(div().size(u(8.)).rounded_full().mr(u(6.)).bg(rgb(c))).child(name)
         }));
 
-        let unlock = if s["gammaUnlocked"] == true {
+        let mut issues: Vec<String> = vec![];
+        let mut fails = crate::platform::hotkey_fails();
+        for f in s["hotkeyFails"].as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
+            if !fails.iter().any(|x| x == f) { fails.push(f.to_string()); }
+        }
+        if !fails.is_empty() {
+            issues.push(format!("Another app is using these hotkeys, so they won't work: {}. Close that app and restart Raven.", fails.join(", ")));
+        }
+        if s["vibrance"] != true && s["vals"][14].as_f64().is_some_and(|v| v != 0.0) {
+            issues.push("This preset uses Vibrance, which needs an NVIDIA graphics card. Everything else still works.".into());
+        }
+        let hdr = s["hdr"] == true;
+        if hdr {
+            issues.push("Windows HDR is on, so the display filter can't change the picture. Turn HDR off in Windows display settings (Settings > System > Display > HDR).".into());
+        }
+        let blocked = active && s["ok"] != true;
+        let unlock = if s["gammaUnlocked"] == true && blocked {
+            div()
+                .p(u(14.))
+                .rounded(u(14.))
+                .bg(p.raise)
+                .flex()
+                .flex_col()
+                .gap(u(10.))
+                .text_size(u(12.5))
+                .text_color(p.dim)
+                .line_height(gpui::relative(1.55))
+                .child("Full range is unlocked, but Windows only applies it after a restart. Restart your PC, or sign out and back in, then reselect your preset.")
+                .child(kit::button("restart", "Restart now", Btn::Accent, None, |_, _, _| backend::cmd(json!({"cmd": "restart"})), cx))
+        } else if s["gammaUnlocked"] == true {
             div()
                 .flex()
                 .items_center()
@@ -560,6 +594,26 @@ impl Render for Aside {
             .child(graph)
             .child(legend)
             .child(unlock)
+            .children((!issues.is_empty()).then(|| {
+                div()
+                    .p(u(14.))
+                    .rounded(u(14.))
+                    .bg(p.raise)
+                    .flex()
+                    .flex_col()
+                    .gap(u(8.))
+                    .text_size(u(12.5))
+                    .text_color(p.dim)
+                    .line_height(gpui::relative(1.55))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child("Heads up"))
+                    .children(issues)
+                    .children(hdr.then(|| {
+                        kit::button("hdr-settings", "Open display settings", Btn::Plain, None, |_, _, _| {
+                            use std::os::windows::process::CommandExt;
+                            let _ = std::process::Command::new("cmd").args(["/C", "start", "ms-settings:display"]).creation_flags(0x0800_0000).spawn();
+                        }, cx)
+                    }))
+            }))
     }
 }
 
