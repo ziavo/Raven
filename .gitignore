@@ -33,3 +33,7 @@ src-tauri/gen/schemas
 
 # old versions live only on disk, never on GitHub
 legacy/
+
+# local build settings
+.cargo/
+target/

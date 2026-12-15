@@ -8,7 +8,7 @@ Raven is a small Windows utility for playing dark games. It adjusts your display
 Brightness, contrast, gamma, shadow and highlight controls applied through the Windows gamma ramp. It works in any game and in fullscreen. On NVIDIA cards there is also a Digital Vibrance slider for stronger colours. You can save presets for each game and switch between them with a hotkey, and share a whole game's presets with friends as a short code they paste into Raven.
 
 **Crosshair overlay**
-Choose from the built-in library or design your own: shape, size, thickness, gap, outline, colour and position. The overlay doesn't take clicks, stays on top of the game, and is hidden from screenshots and recordings.
+Choose from the built-in library or design your own from layers: lines, dots, circles and your own PNG images, each with its own colour, opacity, outline and offset. Layers can pulse, spin or breathe, and the designer has undo and redo. Share a crosshair as a short code (it carries the creator's name) and import one by pasting it. The overlay doesn't take clicks, stays on top of the game, and is hidden from screenshots and recordings.
 
 **Roblox**
 - Toggle a set of allowlisted FastFlags (Vulkan renderer, DPI scaling, grass, textures, anti-aliasing and more). Raven writes them to the Bloxstrap or Corestrap configuration.
@@ -50,20 +50,14 @@ Settings and presets are stored in `%APPDATA%\Raven\settings.txt`. Uninstalling 
 
 ## Building from source
 
-Raven is built with [Tauri 2](https://tauri.app). The backend is Rust and the interface is React and TypeScript.
+Raven is written in Rust. The interface uses [GPUI](https://www.gpui.rs), the UI framework behind Zed, so there is no web view and no Node.js.
 
-You need:
-
-- [Node.js](https://nodejs.org) 22 or later
-- [Rust](https://rustup.rs) (stable, MSVC toolchain)
-- Visual Studio Build Tools with the "Desktop development with C++" workload
-
-Then run:
+You need [Rust](https://rustup.rs) (stable, MSVC toolchain) and Visual Studio Build Tools with the "Desktop development with C++" workload.
 
 ```sh
-npm ci
-npx tauri dev      # run with live reload
-npx tauri build    # build the installer
+cargo run            # run a debug build
+cargo build --release
+cargo test
 ```
 
-The `legacy` folder contains the original C# version and is no longer maintained.
+The installer is built with [NSIS](https://nsis.sourceforge.io) from `installer.nsi`, and the release workflow signs it for the in app updater.

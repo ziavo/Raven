@@ -1,0 +1,35 @@
+[package]
+name = "raven"
+version = "2.0.0"
+description = "Raven: display filter, crosshair overlay and Roblox tweaks"
+authors = ["ziavo"]
+edition = "2024"
+
+[dependencies]
+gpui = "0.3"
+gpui_platform = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+png = "0.17"
+notify = "8"
+async-channel = "2"
+unicode-segmentation = "1"
+tray-icon = { version = "0.27", default-features = false }
+global-hotkey = "0.8"
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+minisign-verify = "0.3"
+base64 = "0.22"
+semver = "1"
+
+[build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+minisign = "=0.7.3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

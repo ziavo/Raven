@@ -9,25 +9,37 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-      - run: npm ci
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Raven ${{ github.ref_name }}
-          releaseBody: See the commits for changes.
-          releaseDraft: false
-          includeUpdaterJson: true
+      - name: Install NSIS
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - name: Check version
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          if ((cargo pkgid) -notmatch "[#@]$([regex]::Escape($v))$") { throw "Tag $v doesn't match the version in Cargo.toml" }
+      - name: Build
+        run: cargo build --release --target-dir target
+      - name: Package and sign
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          $setup = "target\Raven_${v}_x64-setup.exe"
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 "/DVERSION=$v" "/DEXE=target\release\raven.exe" "/DOUT=$setup" installer.nsi
+          if ($LASTEXITCODE) { exit 1 }
+          cargo run --release --target-dir target --example sign -- $setup $v "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Raven_${v}_x64-setup.exe"
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Publish
+        shell: pwsh
+        run: |
+          $v = "${{ github.ref_name }}".TrimStart("v")
+          gh release create "${{ github.ref_name }}" --title "Raven ${{ github.ref_name }}" --notes "See the commits for changes." `
+            "target\Raven_${v}_x64-setup.exe" "target\Raven_${v}_x64-setup.exe.sig" "target\latest.json"
