@@ -1,10 +1,6 @@
 # Raven
 
-Raven is a small Windows utility for playing dark games. It adjusts your display's gamma curve so you can see into shadows, draws a crosshair overlay on top of any game, and includes a few Roblox-specific options. It doesn't inject anything into the game or touch its files.
-
-## About this project
-
-Raven is a personal project, and honestly a pretty niche one. I made it for myself because I wanted two things when playing dark games like ARMO on Roblox: a gamma / fullbright style filter to see into shadows, and a customisable crosshair overlay like the paid crosshair apps offer, without paying for it. It does those two jobs and a few Roblox tweaks, and nothing more. It is not meant to be a big or polished product, so don't expect a roadmap or support. It is free to use, and if it helps you too, that's great.
+Raven is a small Windows utility for dark games: a display gamma filter to see into shadows, a customisable crosshair overlay, and a few Roblox tweaks. I made it for personal use, so I could have both without paying. It doesn't inject anything into the game or touch its files.
 
 ## Features
 
