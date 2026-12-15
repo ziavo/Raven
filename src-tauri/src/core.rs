@@ -24,6 +24,9 @@ pub struct Core {
     pub smooth_want: bool,
     pub smooth_on: bool,
     pub smooth_error: String,
+    pub latency_want: bool,
+    pub latency_on: bool,
+    pub vibrance: bool,
     pub roblox_seen: Option<String>,
     pub gpu: Option<String>,
 }
@@ -69,7 +72,8 @@ impl Core {
         let mut c = Core {
             vals: [0.0; N], presets: vec![], selected: -1, active: true, ok: true, status: String::new(), dirty: false,
             xh: Xh::default(), saved: vec![], hotkey_fails: vec![], smooth_want: false, smooth_on: false,
-            smooth_error: String::new(), roblox_seen: None, gpu,
+            smooth_error: String::new(), latency_want: false, latency_on: false,
+            vibrance: gpu.is_some() && crate::nv::vibrance_supported(), roblox_seen: None, gpu,
         };
         match fs::read_to_string(dir().join("settings.txt")) {
             Ok(text) => {
@@ -81,6 +85,7 @@ impl Core {
                         "@current" => c.vals = split(f[1]),
                         "@selected" => c.selected = f[1].parse().unwrap_or(-1),
                         "@smooth" => c.smooth_want = f[1] == "1",
+                        "@latency" => c.latency_want = f[1] == "1",
                         "@xhair" => c.xh = serde_json::from_str(&f[1..].join("|")).unwrap_or_default(),
                         "@xhsaved" => c.saved = serde_json::from_str(&f[1..].join("|")).unwrap_or_default(),
                         _ if f.len() == 2 => c.presets.push(Preset { cat: "General".into(), name: f[0].into(), vals: split(f[1]) }),
@@ -115,6 +120,7 @@ impl Core {
             format!("@current|{}", join(&self.vals)),
             format!("@selected|{}", self.selected),
             format!("@smooth|{}", self.smooth_want as u8),
+            format!("@latency|{}", self.latency_want as u8),
             format!("@xhair|{}", serde_json::to_string(&self.xh).unwrap_or_default()),
             format!("@xhsaved|{}", serde_json::to_string(&self.saved).unwrap_or_default()),
         ];
@@ -124,6 +130,7 @@ impl Core {
     }
 
     pub fn apply(&mut self) {
+        if self.vibrance { crate::nv::set_vibrance(if self.active { self.vals[14] } else { 0.0 }); }
         if !self.active {
             gamma::restore();
             self.status = "Inactive".into();
@@ -228,6 +235,8 @@ impl Core {
             "gammaUnlocked": gamma::unlocked(), "hotkeyFails": self.hotkey_fails, "flags": flags(),
             "smooth": {"capable": capable, "on": self.smooth_on, "note": note, "error": !self.smooth_error.is_empty(),
                        "exe": self.roblox_seen.clone().unwrap_or_else(latest_roblox)},
+            "latency": {"capable": self.gpu.is_some(), "on": self.latency_on},
+            "vibrance": self.vibrance,
             "screen": {"w": w, "h": h},
         })
     }
@@ -319,6 +328,7 @@ impl Core {
 // ---------- Roblox FastFlags (Bloxstrap/Corestrap ClientAppSettings.json) ----------
 
 const FLAG_SETS: &[(&str, &str, &str, &[(&str, &str)])] = &[
+    ("vulkan", "Vulkan renderer", "Needed for NVIDIA Smooth Motion. Turn off for DirectX 11, which Ultra Low Latency needs.", &[("FFlagDebugGraphicsPreferVulkan", "True"), ("FFlagDebugGraphicsPreferD3D11", "False"), ("FFlagDebugGraphicsPreferOpenGL", "False"), ("FFlagHandleAltEnterFullscreenManually", "False")]),
     ("dpi", "Disable DPI scaling", "Render at full resolution, sharper on high-DPI screens.", &[("DFFlagDisableDPIScale", "True")]),
     ("grass", "Remove grass", "No terrain grass, so prone players can't hide in it.", &[("FIntFRMMinGrassDistance", "0"), ("FIntFRMMaxGrassDistance", "0"), ("FIntGrassMovementReducedMotionFactor", "0")]),
     ("tex", "Low textures", "Flat textures make players stand out. More FPS.", &[("DFFlagTextureQualityOverrideEnabled", "True"), ("DFIntTextureQualityOverride", "0")]),

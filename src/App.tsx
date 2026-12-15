@@ -21,7 +21,7 @@ const CATS: { id: string; name: string; icon: string; items: Item[] }[] = [
   {
     id: "roblox", name: "Roblox", icon: "cube", items: [
       ["flags", "FastFlags", "flag", "Roblox-allowlisted tweaks for visibility and FPS."],
-      ["smooth", "Smooth Motion", "bolt", "NVIDIA driver frame generation for Roblox."],
+      ["smooth", "NVIDIA", "bolt", "Driver settings for Roblox: Smooth Motion and Ultra Low Latency."],
     ],
   },
   {
@@ -54,6 +54,7 @@ function searchIndex(s: State): Hit[] {
   [["p-mode", "Position mode"], ["p-offx", "Offset X"], ["p-offy", "Offset Y"], ["p-xy", "Exact pixel X / Y"]].forEach(([id, label]) => hits.push({ label, path: "Crosshair › Position", item: "position", target: id }));
   s.flags.forEach(f => hits.push({ label: f.name, path: "Roblox › FastFlags", item: "flags", target: `f-${f.id}` }));
   hits.push({ label: "Smooth Motion", path: "Roblox › NVIDIA", item: "smooth", target: "sm-on" });
+  hits.push({ label: "Ultra Low Latency", path: "Roblox › NVIDIA", item: "smooth", target: "sm-ull" });
   HOTKEYS.forEach(([label], i) => hits.push({ label, path: "Hotkeys", item: "hotkeys", target: `h-${i}` }));
   hits.push({ label: "Check for updates", path: "System › Updates", item: "updates", target: "u-check" });
   return hits;

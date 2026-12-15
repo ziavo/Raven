@@ -1,5 +1,5 @@
-//! NVIDIA driver profile access (NVAPI DRS) for Smooth Motion on Roblox.
-//! IDs come from Profile Inspector: Enable 0xB0D384C0, Enabled APIs 0xB0CC0875.
+//! NVIDIA driver access through nvapi64.dll: Roblox profile settings (DRS) and digital vibrance.
+//! Setting IDs come from Profile Inspector.
 
 use crate::win::{from_wide, reg_string, wide, HKLM};
 use std::ffi::c_void;
@@ -15,6 +15,9 @@ unsafe extern "system" {
 const ENABLED_APIS: u32 = 0xB0CC0875;
 const ENABLE: u32 = 0xB0D384C0;
 const VK_PRESENT: u32 = 0x20D690F8;
+const ULL_CPL: u32 = 0x0005F543; // control panel state: 0 off, 1 on, 2 ultra
+const ULL_ENABLED: u32 = 0x10835000;
+const PRERENDER: u32 = 0x007BA09E; // max pre-rendered frames, 0 = app decides
 pub const OK: i32 = 0;
 pub const APIS: u32 = 6; // DX11 + Vulkan; 7 (all, incl. DX12) crashes Roblox
 const NO_PROFILE: i32 = -163;
@@ -97,12 +100,13 @@ fn read(s: P, prof: P, id: u32) -> Result<u32, i32> {
     Ok(if r == OK { u32::from_le_bytes(set[SET_VALUE..SET_VALUE + 4].try_into().unwrap()) } else { 0 })
 }
 
-/// Smooth Motion APIs in effect for `exe`: 0 if off.
-pub fn get(exe: &str) -> Result<u32, i32> {
-    let mut value = 0;
+/// (Smooth Motion APIs in effect, 0 if off; Ultra Low Latency on) for `exe`.
+pub fn get(exe: &str) -> Result<(u32, bool), i32> {
+    let mut value = (0, false);
     session(false, |s| {
         let Ok(prof) = find_app(s, exe) else { return Ok(()) };
-        value = if read(s, prof, ENABLE)? != 0 { read(s, prof, ENABLED_APIS)? } else { 0 };
+        let apis = if read(s, prof, ENABLE)? != 0 { read(s, prof, ENABLED_APIS)? } else { 0 };
+        value = (apis, read(s, prof, ULL_ENABLED)? != 0);
         Ok(())
     })?;
     Ok(value)
@@ -154,7 +158,7 @@ fn link(s: P, prof: P, exe: &str) -> Result<(), i32> {
 }
 
 /// Runs in the elevated helper process.
-pub fn set(exe: &str, apis: u32) -> i32 {
+pub fn set(exe: &str, apis: u32, latency: bool) -> i32 {
     let r = session(true, |s| {
         let mut prof: P = std::ptr::null_mut();
         let mut name = buf(STR, 0, Some(PROFILE), 0);
@@ -167,9 +171,49 @@ pub fn set(exe: &str, apis: u32) -> i32 {
         if exe.contains(['\\', '/']) { link(s, prof, exe)? } else { create_app(s, prof, exe)? }
         write(s, prof, ENABLED_APIS, apis)?;
         write(s, prof, ENABLE, (apis != 0) as u32)?;
-        write(s, prof, VK_PRESENT, 2) // Auto; forcing DXGI presentation can block Vulkan frame generation
+        write(s, prof, VK_PRESENT, 2)?; // Auto; forcing DXGI presentation can block Vulkan frame generation
+        write(s, prof, ULL_CPL, if latency { 2 } else { 0 })?;
+        write(s, prof, ULL_ENABLED, latency as u32)?;
+        write(s, prof, PRERENDER, latency as u32)
     });
     match r { Ok(()) => OK, Err(e) => e }
+}
+
+// ---------- digital vibrance (no admin needed) ----------
+
+fn displays() -> Result<Vec<P>, i32> {
+    ok(call!(0x0150E828, fn()))?;
+    let mut out = vec![];
+    for i in 0..16 {
+        let mut h: P = std::ptr::null_mut();
+        if call!(0x9ABDD40D, fn(u32, *mut P), i, &mut h) != OK { break; }
+        out.push(h);
+    }
+    Ok(out)
+}
+
+/// [version, current, min, max]
+fn dvc(h: P) -> Result<[u32; 4], i32> {
+    let mut info = [16 | (1 << 16), 0, 0, 0];
+    ok(call!(0x4085DE45, fn(P, u32, *mut u32), h, 0, info.as_mut_ptr()))?;
+    Ok(info)
+}
+
+pub fn vibrance_supported() -> bool {
+    displays().is_ok_and(|d| d.iter().any(|&h| dvc(h).is_ok()))
+}
+
+/// 0 = driver default (50% in the NVIDIA control panel), 1 = maximum (100%).
+// ponytail: off/exit returns to the driver default, not a custom vibrance set in the control panel
+pub fn set_vibrance(f: f64) {
+    let _ = (|| -> Result<(), i32> {
+        for h in displays()? {
+            let Ok([_, cur, min, max]) = dvc(h) else { continue };
+            let want = (min as f64 + f.clamp(0.0, 1.0) * (max - min) as f64).round() as u32;
+            if cur != want { call!(0x172409B4, fn(P, u32, u32), h, 0, want); }
+        }
+        Ok(())
+    })();
 }
 
 pub fn gpu() -> Option<String> {
@@ -187,6 +231,22 @@ pub fn capable(gpu: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// Needs an NVIDIA GPU: `cargo test --lib -- --ignored`
+    #[test]
+    #[ignore]
+    fn vibrance_reads_driver_range() {
+        let d = super::displays().expect("nvapi");
+        assert!(!d.is_empty());
+        let [_, cur, min, max] = super::dvc(d[0]).expect("dvc info");
+        println!("vibrance level {cur} in {min}..{max}");
+        assert!(max > min && (min..=max).contains(&cur));
+        super::set_vibrance(1.0);
+        let full = super::dvc(d[0]).expect("dvc info")[1];
+        super::set_vibrance(0.0);
+        assert_eq!(full, max);
+        assert_eq!(super::dvc(d[0]).expect("dvc info")[1], min);
+    }
+
     #[test]
     fn capable() {
         assert!(super::capable("NVIDIA GeForce RTX 4080"));

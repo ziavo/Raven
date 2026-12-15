@@ -1,13 +1,13 @@
 use crate::win::*;
 
-pub const N: usize = 14;
+pub const N: usize = 15;
 pub type Vals = [f64; N];
 
 fn clamp(x: f64) -> f64 {
     x.clamp(0.0, 1.0)
 }
 
-/// v: 0 Bright 1 Contrast 2 Exposure 3 Gamma 4 Shadows 5 Highlights 6 Blacks 7 Whites 8 Temp 9 Tint 10 R 11 G 12 B 13 DarkLift
+/// v: 0 Bright 1 Contrast 2 Exposure 3 Gamma 4 Shadows 5 Highlights 6 Blacks 7 Whites 8 Temp 9 Tint 10 R 11 G 12 B 13 DarkLift 14 Vibrance (applied by the driver, not the curve)
 pub fn map(x: f64, v: &Vals, ch: usize) -> f64 {
     let mut x = x * 2f64.powf(v[2] * 2.0);
     let k = 1000f64.powf(v[13].abs()) - 1.0; // log curve: lifts near-black hard, keeps true black at 0

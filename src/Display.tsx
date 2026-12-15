@@ -8,15 +8,17 @@ export const SLIDERS: [string, string][] = [
   ["Shadows", A], ["Highlights", A], ["Blacks", A], ["Whites", A],
   ["Temperature", A], ["Tint", A],
   ["Red", "#ef5b5b"], ["Green", "#58d17a"], ["Blue", "#5b8ff0"], ["Dark Lift", A],
+  ["Vibrance", "#c86bff"],
 ];
 export const GROUPS: [string, number[], string][] = [
   ["Basic", [0, 1, 2, 3], "sun"],
-  ["Visibility", [13, 4, 5, 6, 7], "eye"],
+  ["Visibility", [13, 14, 4, 5, 6, 7], "eye"],
   ["White balance", [8, 9], "temp"],
   ["RGB channels", [10, 11, 12], "rgb"],
 ];
 const HINTS: Record<number, string> = {
   13: "Lifts near-black detail without greying out true black",
+  14: "Stronger colours so players stand out. NVIDIA driver setting",
   4: "Brighten the darker half of the image",
   5: "Pull back bright areas so they don't wash out",
   6: "Raise the black floor",
@@ -81,9 +83,10 @@ export function DisplayView({ s }: { s: State }) {
       {GROUPS.map(([title, idx, icon]) => (
         <Panel key={title} title={title} icon={icon}
           actions={<button className="icon-btn" title="Reset section" onClick={() => send({ cmd: "reset", idx })}><Icon name="reset" size={15} /></button>}>
-          {idx.map(i => (
+          {idx.filter(i => i !== 14 || s.vibrance).map(i => (
             <Row key={i} id={`s-${i}`} label={SLIDERS[i][0]} sub={HINTS[i]}>
-              <Slider value={s.vals[i]} min={-1} max={1} step={0.01} zero={0} color={SLIDERS[i][1]} format={fmt}
+              <Slider value={s.vals[i]} min={i === 14 ? 0 : -1} max={1} step={0.01} zero={0} color={SLIDERS[i][1]}
+                format={i === 14 ? v => `${Math.round(50 + v * 50)}%` : fmt}
                 onChange={v => send({ cmd: "set", i, v: Math.abs(v) < 0.03 ? 0 : v })}
                 onReset={() => send({ cmd: "set", i, v: 0 })} />
             </Row>

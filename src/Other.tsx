@@ -19,18 +19,30 @@ export function FlagsView({ s }: { s: State }) {
 }
 
 export function SmoothView({ s }: { s: State }) {
-  const m = s.smooth;
+  const m = s.smooth, l = s.latency;
+  const vulkan = s.flags.find(f => f.id === "vulkan")?.on ?? false;
+  const warn = (text: string) => <span className="warn">{text}</span>;
   return (
-    <Panel title="NVIDIA Smooth Motion" icon="bolt">
-      <Row id="sm-on" label="Smooth Motion" sub={<span className={m.error ? "warn" : ""}>{m.note}</span>} dim={!m.capable}>
+    <Panel title="NVIDIA" icon="bolt">
+      <Row id="sm-on" label="Smooth Motion"
+        sub={m.on && !vulkan && !m.error ? warn("Only works with the Vulkan renderer. Turn it on in FastFlags.") : <span className={m.error ? "warn" : ""}>{m.note}</span>}
+        dim={!m.capable}>
         <Toggle on={m.on} disabled={!m.capable} onChange={on => send({ cmd: "smooth", on })} />
       </Row>
-      {m.capable && (
+      <Row id="sm-ull" label="Ultra Low Latency"
+        sub={!l.capable ? "Needs an NVIDIA GPU."
+          : m.error ? warn(m.note)
+          : l.on && vulkan ? warn("Only works on DirectX 11. Turn off Vulkan in FastFlags to use it.")
+          : "Less input lag. Roblox only, DirectX 11 only. Restart Roblox to apply."}
+        dim={!l.capable}>
+        <Toggle on={l.on} disabled={!l.capable} onChange={on => send({ cmd: "latency", on })} />
+      </Row>
+      {(m.capable || l.capable) && (
         <Row id="sm-exe" label="Roblox version" sub={<span className="mono">{m.exe}</span>}>
           <button className="btn" onClick={() => send({ cmd: "smoothrefresh" })}>Find latest Roblox</button>
         </Row>
       )}
-      <p className="panel-foot">Raven re-applies this automatically when Roblox updates. Each change asks for admin once.</p>
+      <p className="panel-foot">Raven re-applies these automatically when Roblox updates. Each change asks for admin once.</p>
     </Panel>
   );
 }

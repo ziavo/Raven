@@ -17,6 +17,7 @@ export type State = {
   gammaUnlocked: boolean; hotkeyFails: string[];
   flags: { id: string; name: string; desc: string; on: boolean }[];
   smooth: { capable: boolean; on: boolean; note: string; error: boolean; exe: string };
+  latency: { capable: boolean; on: boolean }; vibrance: boolean;
   screen: { w: number; h: number };
 };
 

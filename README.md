@@ -5,14 +5,15 @@ Raven is a small Windows utility for playing dark games. It adjusts your display
 ## Features
 
 **Display filter**
-Brightness, contrast, gamma, shadow and highlight controls applied through the Windows gamma ramp. It works in any game and in fullscreen. You can save presets for each game and switch between them with a hotkey.
+Brightness, contrast, gamma, shadow and highlight controls applied through the Windows gamma ramp. It works in any game and in fullscreen. On NVIDIA cards there is also a Digital Vibrance slider for stronger colours. You can save presets for each game and switch between them with a hotkey.
 
 **Crosshair overlay**
 Choose from the built-in library or design your own: shape, size, thickness, gap, outline, colour and position. The overlay doesn't take clicks, stays on top of the game, and is hidden from screenshots and recordings.
 
 **Roblox**
-- Toggle a set of allowlisted FastFlags (DPI scaling, grass, textures, anti-aliasing and more). Raven writes them to the Bloxstrap or Corestrap configuration.
+- Toggle a set of allowlisted FastFlags (Vulkan renderer, DPI scaling, grass, textures, anti-aliasing and more). Raven writes them to the Bloxstrap or Corestrap configuration.
 - Turn on NVIDIA Smooth Motion for Roblox. Raven sets it on the driver profile and sets it again automatically whenever Roblox updates. Smooth Motion is only available on NVIDIA RTX 40 and 50 series cards. Raven disables the option on other GPUs.
+- Turn on NVIDIA Ultra Low Latency for Roblox to cut input lag. It needs the DirectX 11 renderer, so it can't be combined with Smooth Motion, which needs Vulkan. Works on any NVIDIA GPU.
 
 **Updates**
 Raven checks GitHub for new releases. When one is available it asks whether you want to install it.

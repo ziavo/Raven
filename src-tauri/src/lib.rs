@@ -56,25 +56,30 @@ fn show_ui(app: &AppHandle) {
     }
 }
 
-// ---------- Smooth Motion ----------
+// ---------- NVIDIA Roblox profile: Smooth Motion + Ultra Low Latency ----------
 
 fn read_smooth(c: &mut Core) {
-    if !c.smooth_capable() { return; }
+    if c.gpu.is_none() { return; }
     match nv::get(&latest_roblox()) {
-        Ok(apis) => c.smooth_on = apis == nv::APIS,
+        Ok((apis, latency)) => {
+            c.smooth_on = apis == nv::APIS;
+            c.latency_on = latency;
+        }
         Err(e) => c.smooth_error = format!("Couldn't read the NVIDIA driver (code {e})"),
     }
 }
 
-/// Blocks on the UAC prompt, so call it off the UI thread.
-fn set_smooth(app: &AppHandle, on: bool) {
-    {
+/// Writes both profile settings in one elevated run. Blocks on the UAC prompt, so call it off the UI thread.
+fn set_nv(app: &AppHandle, change: impl FnOnce(&mut Core)) {
+    let args = {
         let mut c = core();
-        if !c.smooth_capable() { return; }
-        c.smooth_want = on;
+        if c.gpu.is_none() { return; }
+        change(&mut c);
         c.dirty = true;
-    }
-    let err = match win::run_elevated(&format!("--smooth {}", if on { nv::APIS } else { 0 })) {
+        let apis = if c.smooth_want && c.smooth_capable() { nv::APIS } else { 0 };
+        format!("--nv {apis} {}", c.latency_want as u8)
+    };
+    let err = match win::run_elevated(&args) {
         None => "Admin permission is needed to change driver settings".to_string(),
         Some(0) => String::new(),
         Some(code) => format!("NVIDIA driver refused the change (code {code})"),
@@ -87,17 +92,17 @@ fn set_smooth(app: &AppHandle, on: bool) {
     push(app);
 }
 
-/// Re-applies Smooth Motion when a new Roblox version shows up.
+/// Re-links the profile when a new Roblox version shows up.
 fn watch_roblox(app: &AppHandle) {
     let exe = latest_roblox();
     let needs = {
         let mut c = core();
-        if !c.smooth_capable() || !c.smooth_want || c.roblox_seen.as_deref() == Some(exe.as_str()) { return; }
+        if !(c.smooth_want || c.latency_want) || c.roblox_seen.as_deref() == Some(exe.as_str()) { return; }
         c.roblox_seen = Some(exe);
         read_smooth(&mut c);
-        !c.smooth_on
+        (c.smooth_want && c.smooth_capable() && !c.smooth_on) || (c.latency_want && !c.latency_on)
     };
-    if needs { set_smooth(app, true); }
+    if needs { set_nv(app, |_| {}); }
 }
 
 fn in_background(app: &AppHandle, f: impl FnOnce(&AppHandle) + Send + 'static) {
@@ -112,16 +117,20 @@ fn api(app: AppHandle, msg: Value) -> Value {
     match msg["cmd"].as_str().unwrap_or("") {
         "smooth" => {
             let on = msg["on"].as_bool().unwrap_or(false);
-            in_background(&app, move |a| set_smooth(a, on));
+            in_background(&app, move |a| set_nv(a, |c| c.smooth_want = on));
+        }
+        "latency" => {
+            let on = msg["on"].as_bool().unwrap_or(false);
+            in_background(&app, move |a| set_nv(a, |c| c.latency_want = on));
         }
         "smoothrefresh" => in_background(&app, |a| {
             let want = {
                 let mut c = core();
                 c.roblox_seen = Some(latest_roblox());
                 read_smooth(&mut c);
-                c.smooth_want
+                c.smooth_want || c.latency_want
             };
-            if want { set_smooth(a, true) } else { push(a) }
+            if want { set_nv(a, |_| {}) } else { push(a) }
         }),
         "unlock" => in_background(&app, |a| {
             win::run_elevated("--unlock");
@@ -206,6 +215,7 @@ pub fn run() {
                 c.set_active(on);
                 read_smooth(&mut c);
                 if c.smooth_on { c.smooth_want = true; }
+                if c.latency_on { c.latency_want = true; }
             }
             redraw(&handle);
 
@@ -268,6 +278,7 @@ pub fn run() {
                 let mut c = core();
                 c.save();
                 gamma::restore();
+                if c.vibrance { nv::set_vibrance(0.0); }
             }
             _ => {}
         });
