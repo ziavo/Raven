@@ -1,3 +1,4 @@
+use crate::share;
 use crate::crosshair::{Saved, Xh};
 use crate::gamma::{self, Vals, N};
 use serde_json::{json, Map, Value};
@@ -27,6 +28,7 @@ pub struct Core {
     pub latency_want: bool,
     pub latency_on: bool,
     pub vibrance: bool,
+    pub start_hidden: bool,
     pub roblox_seen: Option<String>,
     pub gpu: Option<String>,
 }
@@ -48,6 +50,14 @@ fn join(v: &Vals) -> String {
         })
         .collect::<Vec<_>>()
         .join(",")
+}
+
+fn bad_code(code: &str, wanted: &str) -> String {
+    match share::kind(code) {
+        Some(share::Kind::Crosshair) if wanted != "crosshair" => "That's a crosshair code. Import it under Crosshair → My crosshairs".into(),
+        Some(share::Kind::Presets) if wanted != "preset" => "That's a preset code. Import it in the Display preset list".into(),
+        _ => format!("That isn't a valid {wanted} code. Check for a typo"),
+    }
 }
 
 const SHARE_PREFIX: &str = "raven1:";
@@ -101,7 +111,7 @@ impl Core {
         let mut c = Core {
             vals: [0.0; N], presets: vec![], selected: -1, active: true, ok: true, status: String::new(), dirty: false,
             xh: Xh::default(), saved: vec![], hotkey_fails: vec![], smooth_want: false, smooth_on: false,
-            smooth_error: String::new(), latency_want: false, latency_on: false,
+            smooth_error: String::new(), latency_want: false, latency_on: false, start_hidden: false,
             vibrance: gpu.is_some() && crate::nv::vibrance_supported(), roblox_seen: None, gpu,
         };
         match fs::read_to_string(dir().join("settings.txt")) {
@@ -115,6 +125,7 @@ impl Core {
                         "@selected" => c.selected = f[1].parse().unwrap_or(-1),
                         "@smooth" => c.smooth_want = f[1] == "1",
                         "@latency" => c.latency_want = f[1] == "1",
+                        "@starthidden" => c.start_hidden = f[1] == "1",
                         "@xhair" => c.xh = serde_json::from_str(&f[1..].join("|")).unwrap_or_default(),
                         "@xhsaved" => c.saved = serde_json::from_str(&f[1..].join("|")).unwrap_or_default(),
                         _ if f.len() == 2 => c.presets.push(Preset { cat: "General".into(), name: f[0].into(), vals: split(f[1]) }),
@@ -150,6 +161,7 @@ impl Core {
             format!("@selected|{}", self.selected),
             format!("@smooth|{}", self.smooth_want as u8),
             format!("@latency|{}", self.latency_want as u8),
+            format!("@starthidden|{}", self.start_hidden as u8),
             format!("@xhair|{}", serde_json::to_string(&self.xh).unwrap_or_default()),
             format!("@xhsaved|{}", serde_json::to_string(&self.saved).unwrap_or_default()),
         ];
@@ -253,16 +265,34 @@ impl Core {
     }
 
     pub fn export(&self, cat: &str) -> String {
-        encode(&self.presets.iter().filter(|p| p.cat == cat).collect::<Vec<_>>())
+        share::encode_presets(cat, &self.presets.iter().filter(|p| p.cat == cat).collect::<Vec<_>>())
     }
 
-    /// Returns how many presets were added or replaced.
-    pub fn import(&mut self, code: &str) -> Option<usize> {
-        let presets = decode(code)?;
+    /// Returns how many presets were added or replaced. Also accepts the older `raven1:` codes.
+    pub fn import(&mut self, code: &str) -> Result<usize, String> {
+        let presets = share::decode_presets(code).or_else(|| decode(code)).ok_or_else(|| bad_code(code, "preset"))?;
         let n = presets.len();
         for p in presets { self.upsert(p); }
         self.save();
-        Some(n)
+        Ok(n)
+    }
+
+    /// Code for a saved crosshair, or the current one when `index` is None.
+    pub fn export_xh(&self, index: Option<usize>) -> String {
+        share::encode_crosshair(index.and_then(|i| self.saved.get(i)).map_or(&self.xh, |s| &s.cfg))
+    }
+
+    /// Adds the shared crosshair to My crosshairs, replacing one with the same name.
+    pub fn import_xh(&mut self, code: &str, name: &str) -> Result<(), String> {
+        let cfg = share::decode_crosshair(code).ok_or_else(|| bad_code(code, "crosshair"))?;
+        let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect::<String>().trim().to_string();
+        let name = if name.is_empty() { "Shared crosshair".to_string() } else { name };
+        match self.saved.iter_mut().find(|s| s.name == name) {
+            Some(s) => s.cfg = cfg,
+            None => self.saved.push(Saved { name, cfg }),
+        }
+        self.save();
+        Ok(())
     }
 
     pub fn smooth_capable(&self) -> bool {
@@ -291,6 +321,7 @@ impl Core {
                        "exe": self.roblox_seen.clone().unwrap_or_else(latest_roblox)},
             "latency": {"capable": self.gpu.is_some(), "on": self.latency_on},
             "vibrance": self.vibrance,
+            "autostart": autostart(), "startHidden": self.start_hidden,
             "screen": {"w": w, "h": h},
         })
     }
@@ -365,6 +396,8 @@ impl Core {
                 }
             }
             "flag" => set_flag(&s("id"), d["on"].as_bool().unwrap_or(false)),
+            "autostart" => set_autostart(d["on"].as_bool().unwrap_or(false)),
+            "starthidden" => { self.start_hidden = d["on"].as_bool().unwrap_or(false); self.save(); }
             _ => {}
         }
         false
@@ -384,6 +417,27 @@ const FLAG_SETS: &[(&str, &str, &str, &[(&str, &str)])] = &[
     ("voxel", "Pause voxel lighting", "Freezes voxel light and shadow updates. Effect varies by game.", &[("DFFlagDebugPauseVoxelizer", "True")]),
     ("sky", "Gray sky", "Replaces the skybox with flat gray.", &[("FFlagDebugSkyGray", "True")]),
 ];
+
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+fn run_command() -> String {
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
+    format!("\"{exe}\" --autostart")
+}
+
+pub fn autostart() -> bool {
+    crate::win::reg_string(crate::win::HKCU, RUN_KEY, "Raven").is_some()
+}
+
+pub fn set_autostart(on: bool) {
+    use crate::win::{delete_reg_value, set_reg_string, HKCU};
+    if on { set_reg_string(HKCU, RUN_KEY, "Raven", &run_command()); } else { delete_reg_value(HKCU, RUN_KEY, "Raven"); }
+}
+
+/// Keeps the startup entry pointing at this copy of Raven if it was moved or reinstalled.
+pub fn repair_autostart() {
+    if crate::win::reg_string(crate::win::HKCU, RUN_KEY, "Raven").is_some_and(|v| v != run_command()) { set_autostart(true); }
+}
 
 fn flag_file() -> PathBuf {
     local().join(r"Bloxstrap\Modifications\ClientSettings\ClientAppSettings.json")
@@ -476,4 +530,22 @@ mod tests {
             x
         });
     }
+}
+
+// ---------- backup ----------
+
+pub fn backup(ui: Value) -> Value {
+    let on: Vec<Value> = flags().as_array().into_iter().flatten().filter(|f| f["on"] == true).map(|f| f["id"].clone()).collect();
+    json!({"raven": "backup", "version": 1, "settings": fs::read_to_string(dir().join("settings.txt")).unwrap_or_default(), "flags": on, "ui": ui})
+}
+
+/// Writes the backup's settings and flags back to disk. Returns its ui block.
+pub fn restore(text: &str) -> Result<Value, String> {
+    let b: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| "That file isn't a Raven backup".to_string())?;
+    let settings = b["settings"].as_str().filter(|_| b["raven"] == "backup").ok_or("That file isn't a Raven backup")?;
+    let _ = fs::create_dir_all(dir());
+    fs::write(dir().join("settings.txt"), settings).map_err(|e| format!("Couldn't write settings: {e}"))?;
+    let want: Vec<&str> = b["flags"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+    for (id, ..) in FLAG_SETS { set_flag(id, want.contains(id)); }
+    Ok(b["ui"].clone())
 }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { exportPresets, importPresets, send, State } from "./api";
+import { copy, exportPresets, importPresets, send, State } from "./api";
 import { Icon, Panel, Row, Slider } from "./ui";
 
-const A = "#7765ff";
+const A = "var(--acc)";
 export const SLIDERS: [string, string][] = [
   ["Brightness", A], ["Contrast", A], ["Exposure", A], ["Gamma", A],
   ["Shadows", A], ["Highlights", A], ["Blacks", A], ["Whites", A],
@@ -45,14 +45,18 @@ export function PresetList({ s }: { s: State }) {
   };
   const save = () => { if (name.trim()) { send({ cmd: "save", cat, name }); setForm(""); } };
   const doImport = async () => {
-    const added = await importPresets(code);
-    if (added) { setMsg(`Imported ${added} preset${added === 1 ? "" : "s"}`); setForm(""); }
-    else setMsg("That isn't a Raven preset code");
+    try {
+      const added = await importPresets(code);
+      setMsg(`Imported ${added} preset${added === 1 ? "" : "s"}`);
+      setForm("");
+    } catch (e) {
+      setMsg(String(e));
+    }
   };
   const share = async (c: string) => {
     const text = await exportPresets(c);
-    try { await navigator.clipboard.writeText(text); setMsg(`Copied ${c} presets. Send the code to a friend`); }
-    catch { setCode(text); setForm("import"); setMsg("Couldn't use the clipboard. Copy the code below"); }
+    if (await copy(text)) setMsg(`Copied the ${c} code. Send it to a friend`);
+    else { setCode(text); setForm("import"); setMsg("Couldn't use the clipboard. Copy the code below"); }
   };
 
   return (
@@ -67,7 +71,7 @@ export function PresetList({ s }: { s: State }) {
       {msg && <p className="list-msg">{msg}</p>}
       {form === "import" && (
         <div className="save-form">
-          <textarea className="field code" autoFocus value={code} onChange={e => setCode(e.target.value)} placeholder="Paste a preset code (starts with raven1:)" rows={3} spellCheck={false}
+          <textarea className="field code" autoFocus value={code} onChange={e => setCode(e.target.value)} placeholder="Paste a preset code, e.g. 4a7k-b29x-…" rows={3} spellCheck={false}
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); doImport(); } if (e.key === "Escape") setForm(""); }} />
           <button className="btn solid" disabled={!code.trim()} onClick={doImport}>Import presets</button>
         </div>
@@ -132,7 +136,7 @@ export function DisplayView({ s }: { s: State }) {
           ))}
         </Panel>
       ))}
-      <p className="foot">Double-click a slider to reset it. Ctrl+Alt+↑/↓ nudges gamma in-game.</p>
+      <p className="foot">Double-click a slider to reset it. Ctrl+Alt+↑/↓ nudges gamma in game.</p>
     </>
   );
 }

@@ -1,9 +1,108 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, Update } from "@tauri-apps/plugin-updater";
-import { useEffect, useState } from "react";
-import { send, State } from "./api";
-import { Icon, Panel, Row, Toggle } from "./ui";
+import { useEffect, useRef, useState } from "react";
+import { exportBackup, restoreBackup, send, State } from "./api";
+import { useMsg } from "./Crosshair";
+import { ACCENTS, applyTheme, isLight, loadTheme, PRESETS, Theme } from "./theme";
+import { Icon, Panel, Row, Seg, Toggle } from "./ui";
+
+function Swatches({ value, options, onChange }: { value: string; options: [string, string][]; onChange: (c: string) => void }) {
+  const custom = !options.some(([c]) => c === value);
+  return (
+    <div className="accents">
+      {options.map(([c, name]) => (
+        <button key={c} title={name} className={c === value ? "on" : ""} style={{ "--c": c } as React.CSSProperties} onClick={() => onChange(c)}>
+          {c === value && <Icon name="check" size={14} stroke={3} />}
+        </button>
+      ))}
+      <label title="Pick any colour" className={`pick${custom ? " on" : ""}`} style={{ "--c": value } as React.CSSProperties}>
+        <input type="color" value={value} onChange={e => onChange(e.target.value)} />
+      </label>
+    </div>
+  );
+}
+
+const BASES: [string, string][] = [["#101014", "Midnight"], ["#000000", "Black"], ["#0e131a", "Slate"], ["#17110c", "Warm"], ["#eeedf2", "Light"]];
+
+export function AppearanceView() {
+  const [t, setT] = useState(loadTheme);
+  const change = (patch: Partial<Theme>) => { const next = { ...t, ...patch }; setT(next); applyTheme(next); };
+  return (
+    <>
+      <Panel title="Themes" icon="sun">
+        <div className="themes" id="st-theme">
+          {PRESETS.map(([name, base, accent]) => (
+            <button key={name} className={base === t.base && accent === t.accent ? "on" : ""} onClick={() => change({ base, accent })}
+              style={{ "--tb": base, "--ta": accent, "--ti": isLight(base) ? "#000" : "#fff" } as React.CSSProperties}>
+              <span className="mini"><i /><b /><b /><em /></span>
+              {name}
+            </button>
+          ))}
+        </div>
+      </Panel>
+      <Panel title="Customize" icon="pen">
+        <Row id="st-accent" label="Accent colour" sub={(ACCENTS.find(a => a[0] === t.accent)?.[1] ?? "Custom ") + (ACCENTS.some(a => a[0] === t.accent) ? "" : t.accent.toUpperCase())}>
+          <Swatches value={t.accent} options={ACCENTS} onChange={accent => change({ accent })} />
+        </Row>
+        <Row id="st-bg" label="Background" sub="Panels and the sidebar are shaded from this. Light colours switch to dark text">
+          <Swatches value={t.base} options={BASES} onChange={base => change({ base })} />
+        </Row>
+        <Row id="st-scale" label="Interface size" sub="Scales all text and controls">
+          <Seg value={String(t.scale)} options={[["0.9", "90%"], ["1", "100%"], ["1.1", "110%"], ["1.25", "125%"]]} onChange={v => change({ scale: +v })} />
+        </Row>
+        <Row id="st-motion" label="Animations" sub="Smooth transitions for pages, tabs and controls">
+          <Toggle on={t.motion} onChange={motion => change({ motion })} />
+        </Row>
+      </Panel>
+    </>
+  );
+}
+
+export function StartupView({ s }: { s: State }) {
+  return (
+    <Panel title="Startup" icon="power">
+      <Row id="st-auto" label="Start with Windows" sub="Raven opens when you sign in, so your filter and crosshair are ready">
+        <Toggle on={s.autostart} onChange={on => send({ cmd: "autostart", on })} />
+      </Row>
+      <Row id="st-hidden" label="Start hidden in the tray" sub="When Windows starts Raven, skip the window" dim={!s.autostart}>
+        <Toggle on={s.startHidden} disabled={!s.autostart} onChange={on => send({ cmd: "starthidden", on })} />
+      </Row>
+    </Panel>
+  );
+}
+
+const UI_KEYS = ["theme", "xhBg", "xhZoom"];
+
+export function BackupView() {
+  const [msg, say] = useMsg();
+  const file = useRef<HTMLInputElement>(null);
+  const save = async () => {
+    const ui = Object.fromEntries(UI_KEYS.map(k => [k, localStorage.getItem(k)]).filter(([, v]) => v != null));
+    try { say(`Saved to ${await exportBackup(ui, new Date().toLocaleDateString("en-CA"))}`); } catch (e) { say(String(e)); }
+  };
+  const load = async (f?: File) => {
+    if (!f) return;
+    try {
+      const ui = await restoreBackup(await f.text());
+      Object.entries(ui ?? {}).forEach(([k, v]) => UI_KEYS.includes(k) && localStorage.setItem(k, v));
+      location.reload();
+    } catch (e) { say(String(e)); }
+    if (file.current) file.current.value = "";
+  };
+  return (
+    <Panel title="Backup" icon="download">
+      <Row id="st-export" label="Save a backup" sub="One file with your presets, crosshairs, FastFlags, theme and settings. Goes to your Downloads folder">
+        <button className="btn solid" onClick={save}>Save backup</button>
+      </Row>
+      <Row id="st-import" label="Restore a backup" sub="Replaces everything with what's in the file">
+        <button className="btn" onClick={() => file.current?.click()}>Choose file</button>
+        <input ref={file} type="file" accept=".json" hidden onChange={e => load(e.target.files?.[0])} />
+      </Row>
+      {msg && <p className="list-msg wide">{msg}</p>}
+    </Panel>
+  );
+}
 
 export function FlagsView({ s }: { s: State }) {
   return (
@@ -64,7 +163,7 @@ export function HotkeysView({ s }: { s: State }) {
           <span className="keys">{keys.split(" ").map((k, j) => <kbd key={j}>{k}</kbd>)}</span>
         </Row>
       ))}
-      <p className="panel-foot">These work everywhere, including in-game.</p>
+      <p className="panel-foot">These work everywhere, including in game.</p>
     </Panel>
   );
 }

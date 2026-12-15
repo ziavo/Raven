@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { onState, send, State } from "./api";
 import { CrosshairAside, DesignerView, LIB, LibraryView, PositionView, SavedView } from "./Crosshair";
 import { DisplayAside, DisplayView, GROUPS, PresetList, SLIDERS } from "./Display";
-import { FlagsView, HOTKEYS, HotkeysView, SmoothView, UpdateModal, UpdatesView, useUpdater, useVersion } from "./Other";
-import { Icon, RavenMark, useFlash } from "./ui";
+import { AppearanceView, BackupView, FlagsView, HOTKEYS, HotkeysView, SmoothView, StartupView, UpdateModal, UpdatesView, useUpdater, useVersion } from "./Other";
+import { Icon, RavenMark, Tabs, Tooltip, useFlash } from "./ui";
 
 type Item = [id: string, name: string, icon: string, blurb: string];
 const CATS: { id: string; name: string; icon: string; items: Item[] }[] = [
@@ -25,8 +25,11 @@ const CATS: { id: string; name: string; icon: string; items: Item[] }[] = [
     ],
   },
   {
-    id: "system", name: "System", icon: "cog", items: [
-      ["hotkeys", "Hotkeys", "key", "Global shortcuts that work in-game."],
+    id: "settings", name: "Settings", icon: "cog", items: [
+      ["appearance", "Appearance", "sun", "Themes, colours and interface size."],
+      ["startup", "Startup", "power", "How Raven starts with Windows."],
+      ["backup", "Backup", "bookmark", "Save everything to one file, or restore it on another PC."],
+      ["hotkeys", "Hotkeys", "key", "Global shortcuts that work in game."],
       ["updates", "Updates", "download", "Version and updates."],
     ],
   },
@@ -55,15 +58,22 @@ function searchIndex(s: State): Hit[] {
   s.flags.forEach(f => hits.push({ label: f.name, path: "Roblox › FastFlags", item: "flags", target: `f-${f.id}` }));
   hits.push({ label: "Smooth Motion", path: "Roblox › NVIDIA", item: "smooth", target: "sm-on" });
   hits.push({ label: "Ultra Low Latency", path: "Roblox › NVIDIA", item: "smooth", target: "sm-ull" });
-  HOTKEYS.forEach(([label], i) => hits.push({ label, path: "Hotkeys", item: "hotkeys", target: `h-${i}` }));
-  hits.push({ label: "Check for updates", path: "System › Updates", item: "updates", target: "u-check" });
+  HOTKEYS.forEach(([label], i) => hits.push({ label, path: "Settings › Hotkeys", item: "hotkeys", target: `h-${i}` }));
+  ([["Themes", "st-theme", "appearance"], ["Accent colour", "st-accent", "appearance"], ["Background", "st-bg", "appearance"], ["Interface size", "st-scale", "appearance"], ["Animations", "st-motion", "appearance"],
+    ["Start with Windows", "st-auto", "startup"], ["Start hidden in the tray", "st-hidden", "startup"],
+    ["Save a backup", "st-export", "backup"], ["Restore a backup", "st-import", "backup"]] as const)
+    .forEach(([label, target, item]) => hits.push({ label, path: `Settings › ${item[0].toUpperCase()}${item.slice(1)}`, item, target }));
+  hits.push({ label: "Check for updates", path: "Settings › Updates", item: "updates", target: "u-check" });
   return hits;
 }
 
 export default function App() {
   const [s, setS] = useState<State | null>(null);
-  const [item, setItem] = useState(() => localStorage.getItem("item") ?? "display");
+  const [item, setItem] = useState(() => { const i = localStorage.getItem("item"); return i && CATS.some(c => c.items.some(x => x[0] === i)) ? i : "display"; });
   const [q, setQ] = useState("");
+  const [rail, setRail] = useState(() => localStorage.getItem("rail") === "1");
+  const [noAside, setNoAside] = useState(() => localStorage.getItem("noAside") === "1");
+  useEffect(() => { localStorage.setItem("rail", rail ? "1" : "0"); localStorage.setItem("noAside", noAside ? "1" : "0"); }, [rail, noAside]);
   const [flash, setFlash] = useState<string | null>(null);
   const [laterFor, setLaterFor] = useState<string | null>(null);
   const qRef = useRef<HTMLInputElement>(null);
@@ -74,9 +84,14 @@ export default function App() {
     onState(setS);
     send({ cmd: "state" });
     const un = listen<State>("state", e => setS(e.payload));
-    const key = (e: KeyboardEvent) => { if (e.ctrlKey && e.key.toLowerCase() === "f") { e.preventDefault(); qRef.current?.focus(); qRef.current?.select(); } };
+    const drag = (e: MouseEvent) => {
+      if (e.button !== 0 || !(e.target as Element).hasAttribute?.("data-drag")) return;
+      if (e.detail === 1) getCurrentWindow().startDragging(); else if (e.detail === 2) getCurrentWindow().toggleMaximize();
+    };
+    addEventListener("mousedown", drag);
+    const key = (e: KeyboardEvent) => { if (e.ctrlKey && e.key.toLowerCase() === "f") { e.preventDefault(); qRef.current?.focus(); qRef.current?.select(); } if (e.ctrlKey && e.key.toLowerCase() === "b") { e.preventDefault(); setRail(r => !r); } };
     addEventListener("keydown", key);
-    return () => { un.then(f => f()); removeEventListener("keydown", key); };
+    return () => { un.then(f => f()); removeEventListener("keydown", key); removeEventListener("mousedown", drag); };
   }, []);
   useEffect(() => localStorage.setItem("item", item), [item]);
   useFlash(flash, [item, s !== null]);
@@ -97,14 +112,16 @@ export default function App() {
   const aside = item === "display" ? <DisplayAside s={s} /> : cat.id === "crosshair" ? <CrosshairAside s={s} /> : null;
   const showModal = upd.update && laterFor !== upd.update.version;
 
+  const tabs = cat.id === "crosshair" && !q;
+
   return (
-    <div className="app">
+    <div className={`app${rail ? " rail" : ""}`}>
       <aside className="side">
-        <div className="brand" data-tauri-drag-region><RavenMark /><span>RAVEN</span></div>
+        <div className="brand" data-drag><RavenMark /><span>RAVEN</span></div>
         <div className="side-label">Menu</div>
         <nav>
           {CATS.map(c => (
-            <button key={c.id} className={`cat${c.id === cat.id && !q ? " on" : ""}`} onClick={() => { setQ(""); setItem(c.items[0][0]); }}>
+            <button key={c.id} title={rail ? c.name : undefined} className={`cat${c.id === cat.id && !q ? " on" : ""}`} onClick={() => { setQ(""); setItem(c.items[0][0]); }}>
               <Icon name={c.icon} size={19} /><span>{c.name}</span>
               {c.id === "crosshair" && s.xh.on && <i className="live" title="Crosshair on" />}
               {c.id === "display" && s.active && <i className="live" title="Filter on" />}
@@ -124,21 +141,23 @@ export default function App() {
       </aside>
 
       <div className="main">
-        <header className="top" data-tauri-drag-region onDoubleClick={e => e.target === e.currentTarget && win.toggleMaximize()}>
+        <header className="top" data-drag>
+          <button className="icon-btn" title={rail ? "Expand menu (Ctrl+B)" : "Collapse menu (Ctrl+B)"} onClick={() => setRail(!rail)}><Icon name="sidebar" size={18} /></button>
           <label className="search">
             <Icon name="search" size={17} />
             <input ref={qRef} value={q} onChange={e => setQ(e.target.value)} placeholder="Search element" spellCheck={false}
               onKeyDown={e => { if (e.key === "Escape") setQ(""); if (e.key === "Enter" && hits[0]) go(hits[0]); }} />
             {q ? <button className="clear" onClick={() => setQ("")}><Icon name="x" size={14} /></button> : <kbd>Ctrl F</kbd>}
           </label>
-          <div className="crumb" data-tauri-drag-region>
+          <div className="crumb" data-drag>
             <span className="cic"><Icon name={cat.icon} size={16} /></span>
             <span className="from">{cat.name}</span>
             <Icon name="arrow" size={15} />
             <span>{itemName}</span>
             {preset && <><Icon name="arrow" size={15} /><span className="acc">{preset.name}</span></>}
           </div>
-          <span className="grow" data-tauri-drag-region />
+          <span className="grow" data-drag />
+          {aside && <button className={`icon-btn${noAside ? "" : " on"}`} title={noAside ? "Show side panel" : "Hide side panel"} onClick={() => setNoAside(!noAside)}><Icon name="panel" size={18} /></button>}
           <button className={`pill${s.xh.on ? " on" : ""}`} onClick={() => send({ cmd: "xh", k: "on", v: !s.xh.on })} title="Ctrl+Alt+C"><i />Crosshair</button>
           <button className={`pill${s.active ? (s.ok ? " on" : " warn") : ""}`} onClick={() => send({ cmd: "active", on: !s.active })} title="Ctrl+Alt+N"><i />Filter</button>
           <div className="wc">
@@ -148,8 +167,8 @@ export default function App() {
           </div>
         </header>
 
-        <div className={`body${aside ? "" : " no-aside"}`}>
-          <section className="list">
+        <div className={`body${aside ? "" : " no-aside"}${aside && noAside ? " hide-aside" : ""}${tabs ? " no-list" : ""}`}>
+          {!tabs && <section className="list">
             {q ? (
               <>
                 <div className="list-head"><span>{hits.length ? `${hits.length} result${hits.length > 1 ? "s" : ""}` : "No results"}</span></div>
@@ -178,9 +197,11 @@ export default function App() {
                 </div>
               </>
             )}
-          </section>
+          </section>}
 
           <section className="content">
+            {tabs && <Tabs className="tabs" value={item} options={cat.items.map(([id, name, icon]) => [id, name, icon] as [string, string, string])} onChange={setItem} />}
+            <div className="view" key={item}>
             <div className="content-head">
               <h1>{itemName}</h1>
               <p>{blurb}</p>
@@ -192,14 +213,19 @@ export default function App() {
             {item === "position" && <PositionView s={s} />}
             {item === "flags" && <FlagsView s={s} />}
             {item === "smooth" && <SmoothView s={s} />}
+            {item === "appearance" && <AppearanceView />}
+            {item === "startup" && <StartupView s={s} />}
+            {item === "backup" && <BackupView />}
             {item === "hotkeys" && <HotkeysView s={s} />}
             {item === "updates" && <UpdatesView u={upd} version={version} />}
+            </div>
           </section>
 
-          {aside && <aside className="aside">{aside}</aside>}
+          {aside && <aside className={`aside${noAside ? " gone" : ""}`}>{aside}</aside>}
         </div>
       </div>
 
+      <Tooltip />
       {showModal && <UpdateModal u={upd} version={version} onClose={() => setLaterFor(upd.update!.version)} />}
     </div>
   );

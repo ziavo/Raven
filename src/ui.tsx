@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const PATHS: Record<string, string> = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
@@ -17,6 +17,8 @@ const PATHS: Record<string, string> = {
   cog: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
   download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   share: '<path d="M12 15V3M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>',
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/>',
+  panel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
@@ -86,14 +88,44 @@ export function Slider({ value, min, max, step, onChange, zero = min, color, for
   );
 }
 
-export function Seg<T extends string | boolean>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+/** Segmented control with a pill that slides to the active option. */
+export function Tabs<T extends string | boolean>({ value, options, onChange, className = "seg" }: {
+  value: T; options: [T, string, string?][]; onChange: (v: T) => void; className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [ind, setInd] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const measure = () => {
+      const on = box.querySelector<HTMLElement>(":scope > button.on");
+      setInd(on ? { x: on.offsetLeft, w: on.offsetWidth } : null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [value, options.length]);
   return (
-    <div className="seg">
-      {options.map(([v, label]) => (
-        <button key={String(v)} className={v === value ? "on" : ""} onClick={() => onChange(v)}>{label}</button>
+    <div ref={ref} className={`${className} slide`}>
+      {ind && <span className="ind" style={{ transform: `translateX(${ind.x}px)`, width: ind.w }} />}
+      {options.map(([v, label, icon]) => (
+        <button key={String(v)} className={v === value ? "on" : ""} onClick={() => onChange(v)}>
+          {icon && <Icon name={icon} size={16} />}{label}
+        </button>
       ))}
     </div>
   );
+}
+
+export const Seg = Tabs;
+
+/** Shows an image at exact screen pixels (1 image pixel = 1 device pixel) times `zoom`. */
+export function PixelImg({ src, zoom = 1 }: { src?: string; zoom?: number }) {
+  const [nat, setNat] = useState(0);
+  if (!src) return null;
+  return <img className="pix" src={src} alt="" draggable={false} onLoad={e => setNat(e.currentTarget.naturalWidth)}
+    style={nat ? { width: (nat * zoom) / devicePixelRatio } : { visibility: "hidden" }} />;
 }
 
 const SWATCHES = ["#39ff88", "#a3d14a", "#2fe6e6", "#ffffff", "#ff3b3b", "#ffd23f", "#ff3bd2", "#7765ff"];
@@ -151,4 +183,29 @@ export function useFlash(target: string | null, deps: unknown[]) {
     void el.offsetWidth;
     el.classList.add("flash");
   }, [target, ...deps]);
+}
+
+export function Tooltip() {
+  const [tip, setTip] = useState<{ text: string; x: number; y: number; up: boolean } | null>(null);
+  useEffect(() => {
+    const over = (e: MouseEvent) => {
+      const el = (e.target as Element).closest?.("[title], [data-tip]");
+      if (!el) return setTip(null);
+      const title = el.getAttribute("title");
+      if (title) { el.setAttribute("data-tip", title); el.removeAttribute("title"); }
+      const text = el.getAttribute("data-tip");
+      if (!text) return setTip(null);
+      const z = parseFloat(document.documentElement.style.zoom || "1");
+      const r = el.getBoundingClientRect();
+      const up = r.bottom / z > innerHeight / z - 48;
+      const x = Math.min(Math.max((r.left + r.width / 2) / z, 90), innerWidth / z - 90);
+      setTip({ text, x, y: up ? r.top / z - 8 : r.bottom / z + 8, up });
+    };
+    const hide = () => setTip(null);
+    document.addEventListener("mouseover", over);
+    document.addEventListener("mousedown", hide);
+    document.addEventListener("scroll", hide, true);
+    return () => { document.removeEventListener("mouseover", over); document.removeEventListener("mousedown", hide); document.removeEventListener("scroll", hide, true); };
+  }, []);
+  return tip && <div key={tip.text + tip.x + tip.y} className={`tip${tip.up ? " up" : ""}`} style={{ left: tip.x, top: tip.y }}>{tip.text}</div>;
 }

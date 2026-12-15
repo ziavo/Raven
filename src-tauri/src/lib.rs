@@ -2,6 +2,7 @@ pub mod core;
 pub mod crosshair;
 pub mod gamma;
 pub mod nv;
+pub mod share;
 pub mod win;
 
 use crate::core::{latest_roblox, versions_dirs, Core};
@@ -154,12 +155,49 @@ fn export_presets(cat: String) -> String {
     core().export(&cat)
 }
 
-/// Number of presets added or replaced, or None if the code isn't valid.
+/// Number of presets added or replaced, or a message saying what was wrong with the code.
 #[tauri::command]
-fn import_presets(app: AppHandle, code: String) -> Option<usize> {
+fn import_presets(app: AppHandle, code: String) -> Result<usize, String> {
     let n = core().import(&code);
     push(&app);
     n
+}
+
+#[tauri::command]
+fn export_crosshair(index: Option<usize>) -> String {
+    core().export_xh(index)
+}
+
+#[tauri::command]
+fn import_crosshair(app: AppHandle, code: String, name: String) -> Result<(), String> {
+    let r = core().import_xh(&code, &name);
+    push(&app);
+    r
+}
+
+/// Saves a backup to Downloads and shows it in Explorer. Returns the file path.
+#[tauri::command]
+fn export_backup(ui: Value, stamp: String) -> Result<String, String> {
+    core().save();
+    let dir = std::path::PathBuf::from(std::env::var("USERPROFILE").unwrap_or_default()).join("Downloads");
+    let path = dir.join(format!("Raven backup {stamp}.json"));
+    let text = serde_json::to_string_pretty(&crate::core::backup(ui)).unwrap_or_default();
+    std::fs::write(&path, text).map_err(|e| format!("Couldn't save the backup: {e}"))?;
+    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+fn restore_backup(app: AppHandle, text: String) -> Result<Value, String> {
+    let ui = crate::core::restore(&text)?;
+    {
+        let mut c = core();
+        *c = Core::load();
+        c.apply();
+    }
+    redraw(&app);
+    push(&app);
+    Ok(ui)
 }
 
 // ---------- hotkeys ----------
@@ -216,7 +254,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![api, thumbs, export_presets, import_presets])
+        .invoke_handler(tauri::generate_handler![api, thumbs, export_presets, import_presets, export_crosshair, import_crosshair, export_backup, restore_backup])
         .setup(move |app| {
             let handle = app.handle().clone();
             {
@@ -231,6 +269,10 @@ pub fn run() {
                 if c.latency_on { c.latency_want = true; }
             }
             redraw(&handle);
+            crate::core::repair_autostart();
+            if std::env::args().any(|a| a == "--autostart") && core().start_hidden {
+                if let Some(w) = app.get_webview_window("main") { let _ = w.destroy(); }
+            }
 
             let open = MenuItem::with_id(app, "open", "Open Raven", true, None::<&str>)?;
             let toggle = MenuItem::with_id(app, "toggle", "Toggle filter    Ctrl+Alt+N", true, None::<&str>)?;

@@ -31,6 +31,5 @@ src-tauri/gen/schemas
 # signing keys never go in git
 *.key
 
-# old C# build outputs and vendored DLLs
-legacy/bin
-legacy/lib
+# old versions live only on disk, never on GitHub
+legacy/

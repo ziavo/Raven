@@ -51,6 +51,7 @@ unsafe extern "system" {
 unsafe extern "system" {
     fn RegGetValueW(key: isize, sub: *const u16, value: *const u16, flags: u32, ty: *mut u32, data: *mut c_void, size: *mut u32) -> i32;
     fn RegSetKeyValueW(key: isize, sub: *const u16, value: *const u16, ty: u32, data: *const c_void, size: u32) -> i32;
+    fn RegDeleteKeyValueW(key: isize, sub: *const u16, value: *const u16) -> i32;
 }
 
 #[link(name = "shell32")]
@@ -66,6 +67,7 @@ unsafe extern "system" {
 }
 
 pub const HKLM: isize = 0x80000002u32 as i32 as isize;
+pub const HKCU: isize = 0x80000001u32 as i32 as isize;
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
@@ -95,6 +97,15 @@ pub fn reg_string(key: isize, sub: &str, value: &str) -> Option<String> {
 
 pub fn set_reg_dword(key: isize, sub: &str, value: &str, data: u32) -> bool {
     unsafe { RegSetKeyValueW(key, wide(sub).as_ptr(), wide(value).as_ptr(), 4, &data as *const u32 as *const c_void, 4) == 0 }
+}
+
+pub fn set_reg_string(key: isize, sub: &str, value: &str, data: &str) -> bool {
+    let d = wide(data);
+    unsafe { RegSetKeyValueW(key, wide(sub).as_ptr(), wide(value).as_ptr(), 1, d.as_ptr() as *const c_void, (d.len() * 2) as u32) == 0 }
+}
+
+pub fn delete_reg_value(key: isize, sub: &str, value: &str) -> bool {
+    unsafe { RegDeleteKeyValueW(key, wide(sub).as_ptr(), wide(value).as_ptr()) == 0 }
 }
 
 /// Runs this exe again as admin with `args` and waits. None if the UAC prompt was declined.

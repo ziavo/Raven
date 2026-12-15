@@ -18,6 +18,7 @@ export type State = {
   flags: { id: string; name: string; desc: string; on: boolean }[];
   smooth: { capable: boolean; on: boolean; note: string; error: boolean; exe: string };
   latency: { capable: boolean; on: boolean }; vibrance: boolean;
+  autostart: boolean; startHidden: boolean;
   screen: { w: number; h: number };
 };
 
@@ -45,4 +46,13 @@ export async function send(msg: Msg) {
 
 export const thumbs = (items: Partial<Xh>[]) => invoke<string[]>("thumbs", { items });
 export const exportPresets = (cat: string) => invoke<string>("export_presets", { cat });
-export const importPresets = (code: string) => invoke<number | null>("import_presets", { code });
+export const importPresets = (code: string) => invoke<number>("import_presets", { code });
+export const exportCrosshair = (index: number | null) => invoke<string>("export_crosshair", { index });
+export const exportBackup = (ui: unknown, stamp: string) => invoke<string>("export_backup", { ui, stamp });
+export const restoreBackup = (text: string) => invoke<Record<string, string> | null>("restore_backup", { text });
+export const importCrosshair = (code: string, name: string) => invoke<void>("import_crosshair", { code, name });
+
+/** Copies text; false if the clipboard was blocked. */
+export async function copy(text: string) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+}

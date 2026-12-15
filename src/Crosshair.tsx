@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { send, State, thumbs, Xh } from "./api";
-import { ColorPick, Icon, Panel, Row, Seg, Slider, Toggle } from "./ui";
+import { copy, exportCrosshair, importCrosshair, send, State, thumbs, Xh } from "./api";
+import { ColorPick, Icon, Panel, PixelImg, Row, Seg, Slider, Tabs, Toggle } from "./ui";
 
 const SHAPE: Partial<Xh> = {
   lines: true, length: 6, thickness: 2, gap: 3, rotation: 0, top: true, bottom: true, left: true, right: true, dot: false, dotSize: 2, dotSquare: true,
@@ -37,10 +37,10 @@ const set = (k: keyof Xh, v: unknown) => send({ cmd: "xh", k, v });
 
 let libThumbs: string[] = [];
 
-function Tile({ img, name, on, onPick, action }: { img?: string; name: string; on: boolean; onPick: () => void; action: React.ReactNode }) {
+function Tile({ img, name, on, onPick, action, i }: { img?: string; name: string; on: boolean; onPick: () => void; action: React.ReactNode; i: number }) {
   return (
-    <div className={`tile${on ? " on" : ""}`} onClick={onPick}>
-      <div className="art">{img && <img src={img} onLoad={e => { const t = e.currentTarget; t.style.width = Math.min(4, Math.max(1, Math.floor(96 / t.naturalWidth))) * t.naturalWidth + "px"; }} />}</div>
+    <div className={`tile${on ? " on" : ""}`} onClick={onPick} style={{ "--i": i } as React.CSSProperties}>
+      <div className="art"><PixelImg src={img} zoom={2} /></div>
       <div className="cap"><span>{name}</span>{action}</div>
     </div>
   );
@@ -54,10 +54,10 @@ export function LibraryView({ s }: { s: State }) {
   const apply = (i: number) => { send({ cmd: "xhset", v: { ...cfg(LIB[i][2]), on: true } }); setPick(i); };
   return (
     <>
-      <div className="chips">{CATS.map(c => <button key={c} className={c === cat ? "on" : ""} onClick={() => setCat(c)}>{c}</button>)}</div>
-      <div className="tiles">
-        {LIB.map((l, i) => (cat === "All" || l[0] === cat) && (
-          <Tile key={i} img={imgs[i]} name={l[1]} on={pick === i && s.xh.on} onPick={() => apply(i)}
+      <Tabs className="chips" value={cat} options={CATS.map(c => [c, c] as [string, string])} onChange={setCat} />
+      <div className="tiles" key={cat}>
+        {LIB.map((l, i) => [l, i] as const).filter(([l]) => cat === "All" || l[0] === cat).map(([l, i], n) => (
+          <Tile key={i} i={n} img={imgs[i]} name={l[1]} on={pick === i && s.xh.on} onPick={() => apply(i)}
             action={<button className="icon-btn" title="Save to My crosshairs" onClick={e => { e.stopPropagation(); apply(i); send({ cmd: "xhsave", name: l[1] }); }}><Icon name="bookmark" size={14} /></button>} />
         ))}
       </div>
@@ -65,18 +65,59 @@ export function LibraryView({ s }: { s: State }) {
   );
 }
 
+/** Short-lived status line under a form. */
+export function useMsg(): [string, (m: string) => void] {
+  const [msg, setMsg] = useState("");
+  useEffect(() => { if (msg) { const t = setTimeout(() => setMsg(""), 4000); return () => clearTimeout(t); } }, [msg]);
+  return [msg, setMsg];
+}
+
+export async function shareCrosshair(index: number | null, label: string, say: (m: string) => void) {
+  const code = await exportCrosshair(index);
+  say(await copy(code) ? `Copied the code for ${label}. Send it to a friend` : `Couldn't use the clipboard. Code: ${code}`);
+}
+
 export function SavedView({ s }: { s: State }) {
   const [imgs, setImgs] = useState<string[]>([]);
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [msg, say] = useMsg();
   const sig = JSON.stringify(s.xhSaved);
   useEffect(() => { thumbs(s.xhSaved.map(x => x.cfg)).then(setImgs); }, [sig]);
-  if (!s.xhSaved.length) return <div className="empty"><Icon name="bookmark" size={28} /><p>No saved crosshairs yet.<br />Make one in the Designer, or bookmark one from the Library.</p></div>;
+  const doImport = async () => {
+    try {
+      await importCrosshair(code, name);
+      say(`Added "${name.trim() || "Shared crosshair"}" to My crosshairs`);
+      setCode(""); setName("");
+    } catch (e) {
+      say(String(e));
+    }
+  };
   return (
-    <div className="tiles">
-      {s.xhSaved.map((x, i) => (
-        <Tile key={x.name} img={imgs[i]} name={x.name} on={false} onPick={() => send({ cmd: "xhload", index: i })}
-          action={<button className="icon-btn danger" title="Delete" onClick={e => { e.stopPropagation(); if (confirm(`Delete "${x.name}"?`)) send({ cmd: "xhdel", index: i }); }}><Icon name="trash" size={14} /></button>} />
-      ))}
-    </div>
+    <>
+      <div className="import-bar">
+        <Icon name="download" size={17} />
+        <input className="field code-in" value={code} onChange={e => setCode(e.target.value)} placeholder="Paste a crosshair code, e.g. abbf-0252-gwq4-…" spellCheck={false}
+          onKeyDown={e => e.key === "Enter" && code.trim() && doImport()} />
+        <input className="field" value={name} onChange={e => setName(e.target.value)} placeholder="Name it" maxLength={40}
+          onKeyDown={e => e.key === "Enter" && code.trim() && doImport()} />
+        <button className="btn solid" disabled={!code.trim()} onClick={doImport}>Import</button>
+      </div>
+      {msg && <p className="list-msg wide">{msg}</p>}
+      {!s.xhSaved.length ? (
+        <div className="empty"><Icon name="bookmark" size={28} /><p>No saved crosshairs yet.<br />Make one in the Designer, bookmark one from the Library, or import a code above.</p></div>
+      ) : (
+        <div className="tiles">
+          {s.xhSaved.map((x, i) => (
+            <Tile key={x.name} i={i} img={imgs[i]} name={x.name} on={false} onPick={() => send({ cmd: "xhload", index: i })}
+              action={<span className="tile-acts">
+                <button className="icon-btn" title="Copy a share code" onClick={e => { e.stopPropagation(); shareCrosshair(i, x.name, say); }}><Icon name="share" size={14} /></button>
+                <button className="icon-btn danger" title="Delete" onClick={e => { e.stopPropagation(); if (confirm(`Delete "${x.name}"?`)) send({ cmd: "xhdel", index: i }); }}><Icon name="trash" size={14} /></button>
+              </span>} />
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -91,7 +132,7 @@ export function DesignerView({ s }: { s: State }) {
   return (
     <>
       <Panel title="General" icon="target">
-        <Row id="x-on" label="Show crosshair" sub="Ctrl+Alt+C toggles it in-game"><Toggle on={x.on} onChange={v => set("on", v)} /></Row>
+        <Row id="x-on" label="Show crosshair" sub="Ctrl+Alt+C toggles it in game"><Toggle on={x.on} onChange={v => set("on", v)} /></Row>
         <Row id="x-smooth" label="Smooth edges" sub="Antialiased. Use even sizes for a perfectly centered crosshair"><Toggle on={x.smooth} onChange={v => set("smooth", v)} /></Row>
         <Row id="x-color" label="Color" wide><ColorPick value={x.color} onChange={v => set("color", v)} /></Row>
         <Row id="x-opacity" label="Opacity">{range("opacity", 0, 1, 0.05, pct)}</Row>
@@ -163,11 +204,15 @@ export function PositionView({ s }: { s: State }) {
   );
 }
 
+const BGS: [string, string][] = [["grid", "Grid"], ["dark", "Dark"], ["night", "Night"], ["sky", "Day"]];
+
 export function CrosshairAside({ s }: { s: State }) {
-  const [bg, setBg] = useState("night");
-  const [zoom, setZoom] = useState(3);
+  const [bg, setBg] = useState(() => localStorage.getItem("xhBg") ?? "grid");
+  const [zoom, setZoom] = useState(() => +(localStorage.getItem("xhZoom") ?? 1));
+  useEffect(() => { localStorage.setItem("xhBg", bg); localStorage.setItem("xhZoom", String(zoom)); }, [bg, zoom]);
   const [name, setName] = useState("");
   const [saved, setSaved] = useState(false);
+  const [msg, say] = useMsg();
   const save = () => { if (!name.trim()) return; send({ cmd: "xhsave", name }); setName(""); setSaved(true); setTimeout(() => setSaved(false), 1200); };
   return (
     <>
@@ -176,16 +221,20 @@ export function CrosshairAside({ s }: { s: State }) {
         <button className="big-power" onClick={() => set("on", !s.xh.on)} title="Ctrl+Alt+C"><Icon name="power" size={20} stroke={2.4} /></button>
       </div>
       <div className="aside-label">Live preview</div>
-      <div className={`preview bg-${bg}`}>
-        <img src={s.xhPreview} onLoad={e => { e.currentTarget.style.width = e.currentTarget.naturalWidth * zoom + "px"; }} style={{ width: undefined }} key={zoom} />
+      <div className="preview">
+        {BGS.map(([k]) => <i key={k} className={`pbg bg-${k}${k === bg ? " on" : ""}`} />)}
+        <PixelImg src={s.xhPreview} zoom={zoom} />
+        <span className="zoom-tag">{zoom === 1 ? "Actual size" : `${zoom}× zoom`}</span>
       </div>
-      <Seg value={bg} options={[["night", "Night"], ["dark", "Dark"], ["sky", "Day"], ["grid", "Grid"]]} onChange={setBg} />
-      <Seg value={String(zoom)} options={[["1", "1×"], ["3", "3×"], ["6", "6×"]]} onChange={v => setZoom(+v)} />
+      <Seg value={bg} options={BGS} onChange={setBg} />
+      <Seg value={String(zoom)} options={[["1", "Actual"], ["2", "2×"], ["4", "4×"]]} onChange={v => setZoom(+v)} />
       <div className="aside-label">Save to My crosshairs</div>
       <div className="inline-form">
         <input className="field" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === "Enter" && save()} placeholder="Name, e.g. ARMO Night" maxLength={40} />
         <button className="btn solid" onClick={save}>{saved ? <Icon name="check" size={16} /> : "Save"}</button>
       </div>
+      <button className="btn share-btn" onClick={() => shareCrosshair(null, "this crosshair", say)}><Icon name="share" size={15} />Share this crosshair</button>
+      {msg && <p className="list-msg flush">{msg}</p>}
     </>
   );
 }
